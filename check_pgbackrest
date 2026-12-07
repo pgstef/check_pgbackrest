@@ -642,6 +642,25 @@ sub pgbackrest_version {
     return $pgbackrest_version;
 }
 
+# Return the current database of the stanza in each repository: its id in the
+# database history, its system identifier and its PostgreSQL version.
+# A successful stanza-upgrade adds a new database to the history.
+sub get_latest_db {
+    my $backups_info = shift;
+    my %latest_db;
+
+    foreach my $db (@{$backups_info->{'db'}}) {
+        my $repo_key = $db->{'repo-key'};
+        if ( not $latest_db{$repo_key}{'id'} or $latest_db{$repo_key}{'id'} < $db->{'id'} ) {
+            $latest_db{$repo_key}{'id'} = $db->{'id'};
+            $latest_db{$repo_key}{'system-id'} = $db->{'system-id'};
+            $latest_db{$repo_key}{'version'} = $db->{'version'};
+        }
+    }
+
+    return %latest_db;
+}
+
 # Return 1 if a pgBackRest version is older than another one, 0 otherwise.
 # The numbers of the versions are compared one by one: 2.100.0 is newer than
 # 2.55.0, and what follows the numbers (eg. "dev") is ignored.
@@ -686,6 +705,10 @@ C<--retention-age-to-full> argument.
 
 Fail when the oldest backup is newer than the
 C<--retention-age-to-oldest> argument.
+
+Fail when a repository holds no backup of the current database, for example
+after a successful C<stanza-upgrade> and before the next backup: the backups
+of the previous database can't be used to restore the current one.
 
 The following units are accepted (not case sensitive): s (second), m 
 (minute), h (hour), d (day). You can use more than one unit per 
@@ -739,6 +762,16 @@ sub check_retention {
             if(defined $line->{'error'} && $line->{'error'}){
                 push @crit_msg, "error(s) detected during backup $backup_label (repo$repo_key)";
             }
+        }
+
+        # The backups taken before a stanza-upgrade can't be used to restore the current database
+        my %latest_db = get_latest_db($backups_info);
+        foreach my $repo_key (sort { $a <=> $b } keys %latest_db) {
+            my @current_db_backups = grep {
+                $_->{'database'}->{'repo-key'} == $repo_key and $_->{'database'}->{'id'} == $latest_db{$repo_key}{'id'}
+            } @{$backups_info->{'backup'}};
+
+            push @crit_msg, "repo$repo_key: no backup for the current database" unless @current_db_backups;
         }
 
         push @longmsg, "full=".scalar(@full_bck);
@@ -1020,15 +1053,7 @@ sub check_wal_archives {
         my $max_wal;
 
         # The latest PG system and version must match across repos for the stanza
-        my %latest_db;
-        foreach my $db (@{$backups_info->{'db'}}) {
-            my $repo_key = $db->{'repo-key'};
-            if ( not $latest_db{$repo_key}{'id'} or $latest_db{$repo_key}{'id'} < $db->{'id'} ) {
-                $latest_db{$repo_key}{'id'} = $db->{'id'};
-                $latest_db{$repo_key}{'system-id'} = $db->{'system-id'};
-                $latest_db{$repo_key}{'version'} = $db->{'version'};
-            }
-        }
+        my %latest_db = get_latest_db($backups_info);
 
         # Compare every repository with the first one: the repository keys are
         # not always contiguous (eg. repo1 and repo3)
@@ -1060,13 +1085,17 @@ sub check_wal_archives {
                 push(@current_db_backups, $line);
             }
         }
+        # There is no backup for the current database between a stanza-upgrade and the next backup
         my $oldest_bck = $current_db_backups[0];
-        my $oldest_bck_archive_start = $oldest_bck->{'archive'}->{'start'};
+        my $oldest_bck_archive_start = $oldest_bck ? $oldest_bck->{'archive'}->{'start'} : undef;
         my $latest_bck = $current_db_backups[-1];
-        my $latest_bck_archive_start = $latest_bck->{'archive'}->{'start'};
+        my $latest_bck_archive_start = $latest_bck ? $latest_bck->{'archive'}->{'start'} : undef;
+
+        # Nothing to check when pgBackRest doesn't report any archive for the current database
+        return unknown $me, ['no archived WAL found'] unless $min_wal and $max_wal;
 
         # Change min_wal to oldest_bck_archive_start
-        if ( $min_wal lt $oldest_bck_archive_start ) {
+        if ( $oldest_bck and $min_wal lt $oldest_bck_archive_start ) {
             $min_wal = $oldest_bck_archive_start;
             dprint ("min_wal changed to ".$min_wal."\n");
         }
@@ -1145,13 +1174,17 @@ sub check_wal_archives {
         push @human_only_longmsg, "min_wal=$min_wal" if $min_wal;
         push @human_only_longmsg, "max_wal=$max_wal" if $max_wal;
         push @human_only_longmsg, "latest_archive=".$filelist{$last_wal_in_list}[0];
-        push @human_only_longmsg, "latest_bck_archive_start=".$latest_bck_archive_start;
-        push @human_only_longmsg, "latest_bck=".$latest_bck->{'label'};
-        push @human_only_longmsg, "latest_bck_type=".$latest_bck->{'type'};
+        if ( $latest_bck ) {
+            push @human_only_longmsg, "latest_bck_archive_start=".$latest_bck_archive_start;
+            push @human_only_longmsg, "latest_bck=".$latest_bck->{'label'};
+            push @human_only_longmsg, "latest_bck_type=".$latest_bck->{'type'};
+        }
         push @human_only_longmsg, "oldest_archive=".$filelist{$first_wal_in_list}[0];
-        push @human_only_longmsg, "oldest_bck_archive_start=".$oldest_bck_archive_start;
-        push @human_only_longmsg, "oldest_bck=".$oldest_bck->{'label'};
-        push @human_only_longmsg, "oldest_bck_type=".$oldest_bck->{'type'};
+        if ( $oldest_bck ) {
+            push @human_only_longmsg, "oldest_bck_archive_start=".$oldest_bck_archive_start;
+            push @human_only_longmsg, "oldest_bck=".$oldest_bck->{'label'};
+            push @human_only_longmsg, "oldest_bck_type=".$oldest_bck->{'type'};
+        }
 
         my @warn_missing_files;
         my @crit_missing_files;
@@ -1159,7 +1192,7 @@ sub check_wal_archives {
         $start_time = time();
         foreach my $needed_wal (@needed_wal_archives_list) {
             unless ( $filelist{ $needed_wal } ) {
-                if($needed_wal lt $latest_bck_archive_start) {
+                if($latest_bck and $needed_wal lt $latest_bck_archive_start) {
                     push @warn_missing_files => $needed_wal;
                 }else{
                     push @crit_missing_files => $needed_wal;

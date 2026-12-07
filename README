@@ -77,6 +77,11 @@ DESCRIPTION
         Fail when the oldest backup is newer than the
         "--retention-age-to-oldest" argument.
 
+        Fail when a repository holds no backup of the current database, for
+        example after a successful "stanza-upgrade" and before the next
+        backup: the backups of the previous database can't be used to
+        restore the current one.
+
         The following units are accepted (not case sensitive): s (second), m
         (minute), h (hour), d (day). You can use more than one unit per
         given value.

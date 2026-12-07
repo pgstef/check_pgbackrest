@@ -23,6 +23,12 @@ Changelog
   repositories with a key of two digits were not always compared.
   - Fix the detection of the current database of a stanza once its history
   holds ten of them: the tenth one was ignored.
+  - The retention service now fails when a repository holds no backup for the
+  current database, for example after a successful `stanza-upgrade` and before
+  the next backup: the backups of the previous database can't be used to
+  restore the current one.
+  - Fix Perl warnings about uninitialized values in the archives service, when
+  no archived WAL is found or when there is no backup for the current database.
 
 2024-07-05 v2.4:
 
