@@ -22,8 +22,11 @@ check_pgbackrest - pgBackRest backup check plugin for Nagios
 
 check_pgbackrest is designed to monitor pgBackRest (2.55.0 and above) backups from Nagios.
 
-When a pgBackRest command fails, the service ends with the C<UNKNOWN> status
-and the error message of pgBackRest.
+A service ends with the C<UNKNOWN> status when it can't be completed: when a
+pgBackRest command fails (its error message is reported), when pgBackRest is
+older than the oldest supported version, when the
+C<--max-archives-check-number> limit is exceeded, or when the plugin is
+terminated by a signal.
 
 =cut
 
@@ -171,13 +174,17 @@ my %args = (
 my $orig_name = $0;
 $0 = $PROGRAM;
 
-# Die on kill -1, -2, -3 or -15
+# Stop on kill -1, -2, -3 or -15
 $SIG{'HUP'} = $SIG{'INT'} = $SIG{'QUIT'} = $SIG{'TERM'} = \&terminate;
 
-# Handle SIG
+# Handle SIG: end with the UNKNOWN status
 sub terminate {
     my ($signal) = @_;
-    die ("SIG $signal caught.");
+
+    # Too early to answer in the output format of a service
+    die("SIG $signal caught.\n") unless $output_fmt;
+
+    exit unknown( $services{ $args{'service'} }{'label'}, [ "terminated by signal $signal" ] );
 }
 
 # Print the version and exit
@@ -228,6 +235,18 @@ sub warning($;$$$) {
 
 sub ok($;$$$) {
     return $output_fmt->( 0, $_[0], $_[1], $_[2], $_[3] );
+}
+
+# Stop with the UNKNOWN status when the service can't be completed: the message
+# is printed in the output format, as any other result of the service.
+sub exit_unknown {
+    my $message = shift;
+
+    $message =~ s/\s*\n\s*/ /g;
+    $message =~ s/^\s+|\s+$//g;
+    $message = substr($message, 0, 500)."..." if length($message) > 500;
+
+    exit unknown( $services{ $args{'service'} }{'label'}, [ $message ] );
 }
 
 sub human_output ($$;$$$) {
@@ -527,18 +546,6 @@ sub get_size($;$) {
 # Interact with pgBackRest
 #-----------------------------------------------------------------------------
 
-# Stop with the UNKNOWN status when pgBackRest can't be used: the message is
-# printed in the output format, as any other result of the service.
-sub pgbackrest_failure {
-    my $message = shift;
-
-    $message =~ s/\s*\n\s*/ /g;
-    $message =~ s/^\s+|\s+$//g;
-    $message = substr($message, 0, 500)."..." if length($message) > 500;
-
-    exit unknown( $services{ $args{'service'} }{'label'}, [ $message ] );
-}
-
 # A log message of pgBackRest starts with its level, which on the console
 # comes after the process id and, most of the time, a timestamp:
 #   ERROR: [055]: unable to open missing file
@@ -590,7 +597,7 @@ sub pgbackrest_run {
             $reason = "killed by signal ".($status & 127);
         }
 
-        pgbackrest_failure("pgbackrest $name failed: $reason");
+        exit_unknown("pgbackrest $name failed: $reason");
     }
 
     return join('', @output);
@@ -607,7 +614,7 @@ sub pgbackrest_json {
 
     my $message = "pgbackrest $name did not return valid JSON";
     $message .= ": ".substr($1, 0, 200) if $output =~ /^\s*(\S.*)$/m;
-    pgbackrest_failure($message);
+    exit_unknown($message);
 }
 
 sub pgbackrest_info {
@@ -634,7 +641,7 @@ sub pgbackrest_info {
         return $line if($line->{'name'} eq $args{'stanza'});
     }
 
-    pgbackrest_failure("pgbackrest info did not return the stanza \"".$args{'stanza'}."\"");
+    exit_unknown("pgbackrest info did not return the stanza \"".$args{'stanza'}."\"");
 }
 
 sub pgbackrest_get {
@@ -642,10 +649,7 @@ sub pgbackrest_get {
     my $filename = shift;
     my $repo_key = shift;
 
-    pod2usage(
-        -message => 'FATAL: Unsupported pgBackRest version.',
-        -exitval => 127
-    ) if ( version_older_than(pgbackrest_version(), $PGBR_SUPPORT) );
+    check_pgbackrest_support();
 
     my $getcmd = $args{'command'}." repo-get";
     $getcmd .= " --stanza=".$args{'stanza'};
@@ -670,10 +674,7 @@ sub pgbackrest_ls {
     my $repo_key = shift;
     my $recurse = shift;
 
-    pod2usage(
-        -message => 'FATAL: Unsupported pgBackRest version.',
-        -exitval => 127
-    ) if ( version_older_than(pgbackrest_version(), $PGBR_SUPPORT) );
+    check_pgbackrest_support();
 
     my $lscmd = $args{'command'}." repo-ls";
     $lscmd .= " --stanza=".$args{'stanza'};
@@ -711,7 +712,21 @@ sub pgbackrest_version {
 
     my $message = "pgbackrest version did not return a version";
     $message .= ": ".substr($1, 0, 200) if $output =~ /^\s*(\S.*)$/m;
-    pgbackrest_failure($message);
+    exit_unknown($message);
+}
+
+# Stop with the UNKNOWN status when pgBackRest is older than the oldest version
+# supported. Its version is only asked once.
+my $pgbackrest_supported;
+
+sub check_pgbackrest_support {
+    return if $pgbackrest_supported;
+
+    my $version = pgbackrest_version();
+    exit_unknown("pgBackRest $version is not supported: $PGBR_SUPPORT or above is required")
+        if version_older_than($version, $PGBR_SUPPORT);
+
+    $pgbackrest_supported = 1;
 }
 
 # Return the current database of the stanza in each repository: its id in the
@@ -1135,7 +1150,7 @@ sub generate_needed_wal_archives_list {
 
         # Break the loop in case max-archives-check-number is defined
         # The timelines are checked before (see check_timeline_path), so that every boundary WAL is reached
-        die("max-archives-check-number limit exceeded.\n") if (
+        exit_unknown("max-archives-check-number limit exceeded") if (
             defined $args{'max-archives-check-number'} and
             scalar(@needed_wal_archives_list) > $args{'max-archives-check-number'}
         );

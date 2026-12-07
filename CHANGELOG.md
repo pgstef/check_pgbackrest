@@ -34,6 +34,11 @@ Changelog
   in the chosen output format. The exit code used to be the one of a `WARNING`
   or an arbitrary one, with a message on the standard error only, such as the
   misleading "pgBackRest output was not valid JSON" when run as root.
+  - The services also end with the `UNKNOWN` status, rather than with a
+  message on the standard error and an arbitrary exit code, when pgBackRest is
+  older than the oldest supported version, when the
+  `--max-archives-check-number` limit is exceeded and when the plugin is
+  terminated by a signal.
   - Ignore the log messages pgBackRest prints before its output, eg. the
   warning about an invalid option in its configuration file.
   - Fix the `pgbackrest_version` service when `--config` is used: the option

@@ -12,8 +12,11 @@ check_pgbackrest - pgBackRest backup check plugin for Nagios
 
 check_pgbackrest is designed to monitor pgBackRest (2.55.0 and above) backups from Nagios.
 
-When a pgBackRest command fails, the service ends with the C<UNKNOWN> status
-and the error message of pgBackRest.
+A service ends with the C<UNKNOWN> status when it can't be completed: when a
+pgBackRest command fails (its error message is reported), when pgBackRest is
+older than the oldest supported version, when the
+C<--max-archives-check-number> limit is exceeded, or when the plugin is
+terminated by a signal.
 
 =over
 
