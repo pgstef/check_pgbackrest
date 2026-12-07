@@ -3,8 +3,10 @@ Changelog
 
 2024-XX-XX v2.5:
 
-  - ...
-  - ...
+  - Fix the archives service which took the backup history files (`.backup`)
+  for WAL segments. A missing WAL segment where a backup started was not
+  detected, and `--ignore-archived-before` could wrongly report missing
+  archives when a backup ended in the checked period. (Reported by Ozano Neto)
 
 2024-07-05 v2.4:
 

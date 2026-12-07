@@ -858,6 +858,9 @@ sub get_archived_wal_list {
     my %filelist;
     my @branch_wals;
     my $filename_re_full = qr/[0-9A-F]{24}.*$suffix$/;
+    # Backup history files (eg. 000000010000000000000002.00000028.backup) are named after the WAL segment where
+    # a backup started, but are not WAL segments
+    my $backup_history_re = qr/^[0-9A-F]{24}\.[0-9A-F]{8}\.backup$suffix$/;
     my $start_tl = substr($min_wal, 0, 8);
     my $end_tl   = substr($max_wal, 0, 8);
     my $history_re_full = qr/$end_tl.history$/;
@@ -870,6 +873,8 @@ sub get_archived_wal_list {
             next unless $list->{$key}->{'type'} eq 'file';
             my @split_tab = split('/', $key);
             my $filename = $split_tab[-1];
+
+            next if $filename =~ /$backup_history_re/;
 
             if($filename =~ /$filename_re_full/){
                 # Get stats of the archived WALs
