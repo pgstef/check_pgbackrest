@@ -7,6 +7,10 @@ Changelog
   for WAL segments. A missing WAL segment where a backup started was not
   detected, and `--ignore-archived-before` could wrongly report missing
   archives when a backup ended in the checked period. (Reported by Ozano Neto)
+  - Use `--wal-segsize` to find the boundary WAL of a timeline switch in the
+  history files. It was computed for 16MB segments, leading to an endless WAL
+  archives check with other segment sizes. (Reported and fix suggested by
+  vsuchard)
 
 2024-07-05 v2.4:
 

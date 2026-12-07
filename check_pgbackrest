@@ -918,8 +918,9 @@ sub get_archived_wal_list {
 
                     my $line_re = qr/^\s*(\d+)\t([0-9A-F]+)\/([0-9A-F]+)\t.*$/;
                     $line =~ /$line_re/ || next;
+                    # The segment number depends on the WAL segment size
                     push @branch_wals =>
-                        sprintf("%08X%08s%08X", $1, $2, hex($3)>>24);
+                        sprintf("%08X%08s%08X", $1, $2, int(hex($3) / get_size($args{'wal-segsize'})));
 
                     # DEBUG print all boundaries
                     if($args{'list-boundaries'}) {
