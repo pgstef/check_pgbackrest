@@ -189,5 +189,5 @@ Author: Stefan Fercot.
 
 Logo: Damien Cazeils (www.damiencazeils.com).
 
-Copyright: (c) 2018-2020, Dalibo / 2020-2024, Stefan Fercot.
+Copyright: (c) 2018-2020, Dalibo / 2020-2026, Stefan Fercot.
 
