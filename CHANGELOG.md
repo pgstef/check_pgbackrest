@@ -44,6 +44,12 @@ Changelog
   - Write the intervals with the largest units possible: `1h` rather than
   `60m`, `1d` rather than `24h`, `1h1m` rather than `1h60s`, and `1w` rather
   than `7d` followed by a space.
+  - Remove the WAL segments arithmetic of PostgreSQL 9.2 and older, which
+  pgBackRest does not support anymore. It was applied to a stanza whose history
+  started with such a version, where a missing segment `FF` of the current
+  database went unnoticed.
+  - `--wal-segsize` only accepts the b, k, m and g units: a size in TB and
+  above or in percent made no sense for a WAL segment.
   - Ignore the log messages pgBackRest prints before its output, eg. the
   warning about an invalid option in its configuration file.
   - Fix the `pgbackrest_version` service when `--config` is used: the option

@@ -121,8 +121,8 @@ WAL needed for the recovery.
 Use the C<--wal-segsize> argument to set the WAL segment size.
 
 The following units are accepted (not case sensitive):
-b (Byte), k (KB), m (MB), g (GB), t (TB), p (PB), e (EB) or Z (ZB). Only
-integers are accepted. Eg. C<1.5MB> will be refused, use C<1500kB>.
+b (Byte), k (KB), m (MB) or g (GB). Only integers are accepted.
+Eg. C<1.5MB> will be refused, use C<1500kB>.
 
 The factor between units is 1024 bytes. Eg. C<1g = 1G = 1024*1024*1024.> 
 

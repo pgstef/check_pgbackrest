@@ -487,8 +487,7 @@ sub get_time($) {
 #-----------------------------------------------------------------------------
 
 # Return a size in bytes from a size with unit.
-# If unit is '%', use the second parameter to compute the size in bytes.
-sub get_size($;$) {
+sub get_size($) {
     my $str_size = shift;
     my $size     = 0;
     my $unit     = '';
@@ -503,23 +502,10 @@ sub get_size($;$) {
 
     return $size unless $unit ne '';
 
-    if ( $unit eq '%' ) {
-        my $ratio = shift;
-
-        die("Can't compute a ratio without the factor!\n")
-            unless defined $unit;
-
-        return int( $size * $ratio / 100 );
-    }
-
     return $size           if $unit eq 'b';
     return $size * 1024    if $unit =~ '^k[bo]?$';
     return $size * 1024**2 if $unit =~ '^m[bo]?$';
     return $size * 1024**3 if $unit =~ '^g[bo]?$';
-    return $size * 1024**4 if $unit =~ '^t[bo]?$';
-    return $size * 1024**5 if $unit =~ '^p[bo]?$';
-    return $size * 1024**6 if $unit =~ '^e[bo]?$';
-    return $size * 1024**7 if $unit =~ '^z[bo]?$';
 
     die("Unknown size unit: $unit\n");
 }
@@ -916,8 +902,8 @@ WAL needed for the recovery.
 Use the C<--wal-segsize> argument to set the WAL segment size.
 
 The following units are accepted (not case sensitive):
-b (Byte), k (KB), m (MB), g (GB), t (TB), p (PB), e (EB) or Z (ZB). Only
-integers are accepted. Eg. C<1.5MB> will be refused, use C<1500kB>.
+b (Byte), k (KB), m (MB) or g (GB). Only integers are accepted.
+Eg. C<1.5MB> will be refused, use C<1500kB>.
 
 The factor between units is 1024 bytes. Eg. C<1g = 1G = 1024*1024*1024.> 
 
@@ -1284,11 +1270,8 @@ sub check_wal_archives {
         dprint("!> List timeline switches and check boundary WALs took ".(time() - $start_time)."s\n");
 
         # Get all the needed WAL archives based on min/max pgBackRest info
-        my $wal_segsize = $args{'wal-segsize'};
-        my $walsize = '4GB'; # 4 TB -> bytes
-        my $seg_per_wal = get_size($walsize) / get_size($wal_segsize); #Only for PG >= 9.3
-        my $dbver=($backups_info->{'db'}[0]->{'version'}+0)*10;
-        $seg_per_wal-- if $dbver <= 92;
+        # A WAL file name has a new log id every 4GB
+        my $seg_per_wal = get_size('4GB') / get_size($args{'wal-segsize'});
         dprint("Get all the needed WAL archives...\n");
         $start_time = time();
         my @needed_wal_archives_list=&generate_needed_wal_archives_list($min_wal, $max_wal, \%timeline_end, $seg_per_wal, \%args);
