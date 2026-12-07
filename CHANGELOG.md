@@ -38,6 +38,10 @@ Changelog
   warning about an invalid option in its configuration file.
   - Fix the `pgbackrest_version` service when `--config` is used: the option
   is not valid for `pgbackrest version`, and is not passed to it anymore.
+  - The alert messages of the retention service now name the option which
+  raised them, eg. `backups are too old (--retention-age)`. Monitoring rules
+  matching the previous text have to be adapted. (Contributed by Christophe
+  Courtois)
 
 2024-07-05 v2.4:
 
