@@ -3,6 +3,9 @@ Changelog
 
 2024-XX-XX v2.5:
 
+  - Only support pgBackRest **2.55.0** and above. All the supported versions
+  now have three numbers, and so must the `--target-version` given to the
+  `pgbackrest_version` service (eg. `2.55.0`).
   - Fix the archives service which took the backup history files (`.backup`)
   for WAL segments. A missing WAL segment where a backup started was not
   detected, and `--ignore-archived-before` could wrongly report missing
@@ -11,6 +14,9 @@ Changelog
   history files. It was computed for 16MB segments, leading to an endless WAL
   archives check with other segment sizes. (Reported and fix suggested by
   vsuchard)
+  - Compare the pgBackRest version with the minimum supported one number by
+  number. Versions were compared as text, so that pgBackRest `2.100.0` would
+  have been refused as too old.
 
 2024-07-05 v2.4:
 

@@ -7,7 +7,7 @@ SYNOPSIS
       check_pgbackrest [--help]
 
 DESCRIPTION
-    check_pgbackrest is designed to monitor pgBackRest (2.52 and above)
+    check_pgbackrest is designed to monitor pgBackRest (2.55.0 and above)
     backups from Nagios.
 
     -s, --service SERVICE

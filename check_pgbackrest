@@ -20,7 +20,7 @@ check_pgbackrest - pgBackRest backup check plugin for Nagios
 
 =head1 DESCRIPTION
 
-check_pgbackrest is designed to monitor pgBackRest (2.52 and above) backups from Nagios.
+check_pgbackrest is designed to monitor pgBackRest (2.55.0 and above) backups from Nagios.
 
 =cut
 
@@ -63,7 +63,7 @@ my $output_fmt;
 
 $VERSION = '2.5dev';
 $PROGRAM = 'check_pgbackrest';
-$PGBR_SUPPORT = '2.52';
+$PGBR_SUPPORT = '2.55.0';
 $INIT_TIME = time();
 
 # Available services and descriptions.
@@ -560,7 +560,7 @@ sub pgbackrest_get {
     pod2usage(
         -message => 'FATAL: Unsupported pgBackRest version.',
         -exitval => 127
-    ) if ( pgbackrest_version() lt $PGBR_SUPPORT );
+    ) if ( version_older_than(pgbackrest_version(), $PGBR_SUPPORT) );
 
     my $getcmd = $args{'command'}." repo-get";
     $getcmd .= " --stanza=".$args{'stanza'};
@@ -592,7 +592,7 @@ sub pgbackrest_ls {
     pod2usage(
         -message => 'FATAL: Unsupported pgBackRest version.',
         -exitval => 127
-    ) if ( pgbackrest_version() lt $PGBR_SUPPORT );
+    ) if ( version_older_than(pgbackrest_version(), $PGBR_SUPPORT) );
 
     my $lscmd = $args{'command'}." repo-ls";
     $lscmd .= " --stanza=".$args{'stanza'};
@@ -640,6 +640,22 @@ sub pgbackrest_version {
     
     chomp($pgbackrest_version);
     return $pgbackrest_version;
+}
+
+# Return 1 if a pgBackRest version is older than another one, 0 otherwise.
+# The numbers of the versions are compared one by one: 2.100.0 is newer than
+# 2.55.0, and what follows the numbers (eg. "dev") is ignored.
+sub version_older_than {
+    my @version   = ( $_[0] =~ /^(\d+(?:\.\d+)*)/ ) ? split( /\./, $1 ) : ();
+    my @reference = ( $_[1] =~ /^(\d+(?:\.\d+)*)/ ) ? split( /\./, $1 ) : ();
+    my $last      = $#version > $#reference ? $#version : $#reference;
+
+    foreach my $i ( 0 .. $last ) {
+        my $cmp = ( $version[$i] || 0 ) <=> ( $reference[$i] || 0 );
+        return $cmp < 0 ? 1 : 0 if $cmp;
+    }
+
+    return 0;
 }
 
 # Services
@@ -1282,7 +1298,7 @@ sub check_pgbackrest_version {
     pod2usage(
         -message => "FATAL: given version does not look like a pgBackRest version!",
         -exitval => 127
-    ) if ( defined $args{'target-version'} and $args{'target-version'} !~ m/^\d\.\d+(\.\d+)?(dev)?$/ );
+    ) if ( defined $args{'target-version'} and $args{'target-version'} !~ m/^\d+\.\d+\.\d+(dev)?$/ );
 
     my $pgbr_version = pgbackrest_version();
     if (defined $args{'target-version'} and $pgbr_version ne $args{'target-version'}){
