@@ -422,23 +422,23 @@ sub to_interval($) {
     return $val if $val =~ /^-?inf/i;
 
     $val = int($val);
- 
-    if ( $val > 604800 ) {
+
+    if ( $val >= 604800 ) {
         $interval = int( $val / 604800 ) . "w ";
         $val %= 604800;
     }
 
-    if ( $val > 86400 ) {
+    if ( $val >= 86400 ) {
         $interval .= int( $val / 86400 ) . "d ";
         $val %= 86400;
     }
 
-    if ( $val > 3600 ) {
+    if ( $val >= 3600 ) {
         $interval .= int( $val / 3600 ) . "h";
         $val %= 3600;
     }
 
-    if ( $val > 60 ) {
+    if ( $val >= 60 ) {
         $interval .= int( $val / 60 ) . "m";
         $val %= 60;
     }
@@ -446,6 +446,9 @@ sub to_interval($) {
     $interval .= "${val}s" if $val > 0;
 
     return "${val}s" unless $interval; # Return a value if $val <= 0
+
+    # Weeks and days are followed by a space, which is not needed when nothing comes after
+    $interval =~ s/\s+$//;
 
     return $interval;
 }
@@ -464,7 +467,7 @@ sub to_interval_output_dependent($) {
 sub get_time($) {
     my $str_time = lc( shift() );
     my $ts       = 0;
-    my @date;
+    my %seconds  = ( 's' => 1, 'm' => 60, 'h' => 3600, 'd' => 86400 );
 
     die(      "Malformed interval: «$str_time»!\n"
             . "Authorized unit are: dD, hH, mM, sS.\n" )
@@ -472,31 +475,9 @@ sub get_time($) {
 
     # No bad units should exist after this line!
 
-    @date = split( /([smhd])/, $str_time );
-
-LOOP_TS: while ( my $val = shift @date ) {
-
-        $val = int($val);
-        die("Wrong value for an interval: «$val»!") unless defined $val;
-
-        my $unit = shift(@date) || '';
-
-        if ( $unit eq 'm' ) {
-            $ts += $val * 60;
-            next LOOP_TS;
-        }
-
-        if ( $unit eq 'h' ) {
-            $ts += $val * 3600;
-            next LOOP_TS;
-        }
-
-        if ( $unit eq 'd' ) {
-            $ts += $val * 86400;
-            next LOOP_TS;
-        }
-
-        $ts += $val;
+    # A value without unit is in seconds
+    while ( $str_time =~ /([0-9]+)\s*([smhd]?)/g ) {
+        $ts += $1 * $seconds{ $2 || 's' };
     }
 
     return $ts;

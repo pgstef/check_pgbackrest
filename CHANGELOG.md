@@ -39,6 +39,11 @@ Changelog
   older than the oldest supported version, when the
   `--max-archives-check-number` limit is exceeded and when the plugin is
   terminated by a signal.
+  - Fix the intervals holding a zero, eg. `0h 90m` or `1h0m30s`: what
+  followed the zero was ignored, `--retention-age="0h 90m"` meaning 0 second.
+  - Write the intervals with the largest units possible: `1h` rather than
+  `60m`, `1d` rather than `24h`, `1h1m` rather than `1h60s`, and `1w` rather
+  than `7d` followed by a space.
   - Ignore the log messages pgBackRest prints before its output, eg. the
   warning about an invalid option in its configuration file.
   - Fix the `pgbackrest_version` service when `--config` is used: the option
