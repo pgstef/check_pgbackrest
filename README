@@ -10,6 +10,9 @@ DESCRIPTION
     check_pgbackrest is designed to monitor pgBackRest (2.55.0 and above)
     backups from Nagios.
 
+    When a pgBackRest command fails, the service ends with the "UNKNOWN"
+    status and the error message of pgBackRest.
+
     -s, --service SERVICE
         The Nagios service to run. See section SERVICES for a description of
         available services or use "--list" for a short service and

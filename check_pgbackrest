@@ -22,6 +22,9 @@ check_pgbackrest - pgBackRest backup check plugin for Nagios
 
 check_pgbackrest is designed to monitor pgBackRest (2.55.0 and above) backups from Nagios.
 
+When a pgBackRest command fails, the service ends with the C<UNKNOWN> status
+and the error message of pgBackRest.
+
 =cut
 
 use vars qw($VERSION $PROGRAM $PGBR_SUPPORT $INIT_TIME);
@@ -72,21 +75,25 @@ $INIT_TIME = time();
 my %services = (
     'retention' => {
         'sub'  => \&check_retention,
+        'label' => 'BACKUPS_RETENTION',
         'desc' => 'Check the retention policy.',
         'stanza-arg' => 1
     },
     'archives' => {
         'sub'  => \&check_wal_archives,
+        'label' => 'WAL_ARCHIVES',
         'desc' => 'Check WAL archives.',
         'stanza-arg' => 1
     },
     'check_pgb_version' => {
         'sub'  => \&check_check_pgbackrest_version,
+        'label' => 'CHECK_PGBACKREST_VERSION',
         'desc' => 'Check the version of this check_pgbackrest script.',
         'stanza-arg' => 0
     },
     'pgbackrest_version' => {
         'sub'  => \&check_pgbackrest_version,
+        'label' => 'PGBACKREST_VERSION',
         'desc' => 'Check the version of pgBackRest.',
         'stanza-arg' => 0
     }
@@ -520,6 +527,89 @@ sub get_size($;$) {
 # Interact with pgBackRest
 #-----------------------------------------------------------------------------
 
+# Stop with the UNKNOWN status when pgBackRest can't be used: the message is
+# printed in the output format, as any other result of the service.
+sub pgbackrest_failure {
+    my $message = shift;
+
+    $message =~ s/\s*\n\s*/ /g;
+    $message =~ s/^\s+|\s+$//g;
+    $message = substr($message, 0, 500)."..." if length($message) > 500;
+
+    exit unknown( $services{ $args{'service'} }{'label'}, [ $message ] );
+}
+
+# A log message of pgBackRest starts with its level, which on the console
+# comes after the process id and, most of the time, a timestamp:
+#   ERROR: [055]: unable to open missing file
+#   P00   WARN: configuration file contains invalid option 'foo'
+#   2026-01-01 12:00:00.000 P00  ERROR: [031]: the 'info' command must not...
+my $pgbackrest_log_re = qr/^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} )?(?:P\d+\s+)?(ASSERT|ERROR|WARN|INFO|DETAIL|DEBUG|TRACE): /;
+
+# Run a pgBackRest command and return what it printed, without the log
+# messages pgBackRest may add, and the indented lines which follow them
+# (eg. HINT).
+# Stop with the UNKNOWN status and the error messages when the command fails.
+sub pgbackrest_run {
+    my $name = shift;
+    my $cmd = shift;
+
+    my @lines = `$cmd 2>&1`;
+    my $status = $?;
+    my $exec_error = $!;
+    my @output;
+    my @errors;
+    my $log_level;
+
+    foreach my $line (@lines) {
+        if ( $line =~ s/$pgbackrest_log_re/$1: / ) {
+            $log_level = $1;
+        } elsif ( not $log_level or $line !~ /^\s+\S/ ) {
+            $log_level = undef;
+        }
+
+        if ( not $log_level ) {
+            push @output, $line;
+        } elsif ( $log_level eq 'ERROR' or $log_level eq 'ASSERT' ) {
+            push @errors, $line;
+        }
+    }
+
+    if ( $status != 0 ) {
+        my $reason;
+
+        if ( @errors ) {
+            $reason = join('', @errors);
+        } elsif ( grep { /\S/ } @lines ) {
+            $reason = join('', @lines);
+        } elsif ( $status == -1 ) {
+            $reason = "cannot execute ".( split(/\s+/, $cmd) )[0].": $exec_error";
+        } elsif ( $status >> 8 ) {
+            $reason = "exit code ".($status >> 8);
+        } else {
+            $reason = "killed by signal ".($status & 127);
+        }
+
+        pgbackrest_failure("pgbackrest $name failed: $reason");
+    }
+
+    return join('', @output);
+}
+
+# Decode the JSON output of a pgBackRest command.
+# Stop with the UNKNOWN status when it is something else.
+sub pgbackrest_json {
+    my $name = shift;
+    my $output = shift;
+
+    my $decoded_json = eval { decode_json($output) };
+    return $decoded_json unless $@;
+
+    my $message = "pgbackrest $name did not return valid JSON";
+    $message .= ": ".substr($1, 0, 200) if $output =~ /^\s*(\S.*)$/m;
+    pgbackrest_failure($message);
+}
+
 sub pgbackrest_info {
     my $infocmd = $args{'command'}." info";
     $infocmd .= " --stanza=".$args{'stanza'};
@@ -538,18 +628,13 @@ sub pgbackrest_info {
     }
 
     dprint("pgBackRest info command was : '$infocmd'\n");
-    my $json_output = `$infocmd 2>&1 |grep -v "^ERROR:"`;
-
-    die("Can't get pgBackRest info.\nCommand was '$infocmd'.\n") unless ($? eq 0);
-    
-    my $decoded_json = eval { decode_json($json_output) };
-    die("pgBackRest output was not valid JSON.\nHINT: does your configuration file contain invalid option?\n") if ($@);
+    my $decoded_json = pgbackrest_json('info', pgbackrest_run('info', $infocmd));
 
     foreach my $line (@{$decoded_json}) {
         return $line if($line->{'name'} eq $args{'stanza'});
     }
 
-    return;
+    pgbackrest_failure("pgbackrest info did not return the stanza \"".$args{'stanza'}."\"");
 }
 
 sub pgbackrest_get {
@@ -577,11 +662,7 @@ sub pgbackrest_get {
     }
 
     dprint("pgBackRest get command was : '$getcmd'\n");
-    my $file_content = `$getcmd 2>&1 |grep -v "^ERROR:" |grep -v "^WARN:"`;
-
-    die("Can't get pgBackRest file content.\nCommand was '$getcmd'.\n") unless ($? eq 0);
-
-    return $file_content;
+    return pgbackrest_run('repo-get', $getcmd);
 }
 
 sub pgbackrest_ls {
@@ -613,33 +694,24 @@ sub pgbackrest_ls {
     }
 
     dprint("pgBackRest ls command was : '$lscmd'\n");
-    my $json_output = `$lscmd 2>&1 |grep -v "^ERROR:"`;
-
-    die("Can't get pgBackRest list.\nCommand was '$lscmd'.\n") unless ($? eq 0);
-    
-    my $decoded_json = eval { decode_json($json_output) };
-    die("pgBackRest output was not valid JSON.\nHINT: does your configuration file contain invalid option?\n") if ($@);
-    return $decoded_json;
+    return pgbackrest_json('repo-ls', pgbackrest_run('repo-ls', $lscmd));
 }
 
 sub pgbackrest_version {
+    # This command does not accept the --config option
     my $version_cmd = $args{'command'}." version";
-
-    if(defined $args{'config'}) {
-        $version_cmd .= " --config=".$args{'config'};
-    }    
 
     if(defined $args{'prefix'}) {
         $version_cmd = $args{'prefix'}." $version_cmd";
     }
 
     dprint("pgBackRest version command was : '$version_cmd'\n");
-    my $pgbackrest_version = `$version_cmd | sed -e s/pgBackRest\\ //`;
+    my $output = pgbackrest_run('version', $version_cmd);
+    return $1 if $output =~ /^pgBackRest (\S+)\s*$/m;
 
-    die("Can't get pgBackRest version.\nCommand was '$version_cmd'.\n") unless ($? eq 0);
-    
-    chomp($pgbackrest_version);
-    return $pgbackrest_version;
+    my $message = "pgbackrest version did not return a version";
+    $message .= ": ".substr($1, 0, 200) if $output =~ /^\s*(\S.*)$/m;
+    pgbackrest_failure($message);
 }
 
 # Return the current database of the stanza in each repository: its id in the
@@ -719,7 +791,7 @@ Arguments are not mandatory to only show some information.
 =cut
 
 sub check_retention {
-    my $me             = 'BACKUPS_RETENTION';
+    my $me             = $services{'retention'}{'label'};
     my %args           = %{ $_[0] };
     my @msg;
     my @warn_msg;
@@ -728,7 +800,6 @@ sub check_retention {
 
     # When using the --repo option, pgBackRest info will apply the repository filter
     my $backups_info = pgbackrest_info();
-    die("Can't get pgBackRest info.\n") unless (defined $backups_info);
 
     if($backups_info->{'status'}->{'code'} == 0) {
         # List each repository content
@@ -1033,7 +1104,7 @@ sub generate_needed_wal_archives_list {
 }
 
 sub check_wal_archives {
-    my $me             = 'WAL_ARCHIVES';
+    my $me             = $services{'archives'}{'label'};
     my %args           = %{ $_[0] };
     my @msg;
     my @warn_msg;
@@ -1044,7 +1115,6 @@ sub check_wal_archives {
     # When using the --repo option, pgBackRest info will apply the repository filter
     my $start_time = time();
     my $backups_info = pgbackrest_info();
-    die("Can't get pgBackRest info.\n") unless (defined $backups_info);
     dprint("!> pgBackRest info took ".(time() - $start_time)."s\n");
 
     if ( $backups_info->{'status'}->{'code'} == 0 ) {
@@ -1280,7 +1350,7 @@ You must provide the expected version using C<--target-version>.
 =cut
 
 sub check_check_pgbackrest_version {
-    my $me             = 'CHECK_PGBACKREST_VERSION';
+    my $me             = $services{'check_pgb_version'}{'label'};
     my %args           = %{ $_[0] };
     my @msg;
     my @warn_msg;
@@ -1318,7 +1388,7 @@ You must provide the expected version using C<--target-version>.
 =cut
 
 sub check_pgbackrest_version {
-    my $me             = 'PGBACKREST_VERSION';
+    my $me             = $services{'pgbackrest_version'}{'label'};
     my %args           = %{ $_[0] };
     my @msg;
     my @warn_msg;

@@ -29,6 +29,15 @@ Changelog
   restore the current one.
   - Fix Perl warnings about uninitialized values in the archives service, when
   no archived WAL is found or when there is no backup for the current database.
+  - When a pgBackRest command fails, the services now end with the `UNKNOWN`
+  status and the error message of pgBackRest, printed on the standard output
+  in the chosen output format. The exit code used to be the one of a `WARNING`
+  or an arbitrary one, with a message on the standard error only, such as the
+  misleading "pgBackRest output was not valid JSON" when run as root.
+  - Ignore the log messages pgBackRest prints before its output, eg. the
+  warning about an invalid option in its configuration file.
+  - Fix the `pgbackrest_version` service when `--config` is used: the option
+  is not valid for `pgbackrest version`, and is not passed to it anymore.
 
 2024-07-05 v2.4:
 
