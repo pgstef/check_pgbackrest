@@ -1492,7 +1492,7 @@ GetOptions(
 
 list_services() if $args{'list'};
 version()       if $args{'version'};
-pod2usage( -verbose => 2 ) if $args{'help'};
+pod2usage( -verbose => 2, -noperldoc => 1 ) if $args{'help'};
 pod2usage( -verbose => 1 ) unless defined $args{'service'};
 
 # Check that the given service exists.

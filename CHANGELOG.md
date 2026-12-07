@@ -69,6 +69,9 @@ Changelog
   - Follow the ancestors of the latest timeline as listed in its history file,
   rather than expecting timeline ids to follow each other: a timeline 4 coming
   from timeline 2 raised a false "00000003 boundary WAL not determined" alert.
+  - Fix `--help` where `perldoc` is not installed, eg. on Debian and Ubuntu
+  without the `perl-doc` package: the source code of the plugin was printed
+  instead of its documentation. The plugin doesn't call `perldoc` anymore.
 
 2024-07-05 v2.4:
 
