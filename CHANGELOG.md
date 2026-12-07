@@ -17,6 +17,12 @@ Changelog
   - Compare the pgBackRest version with the minimum supported one number by
   number. Versions were compared as text, so that pgBackRest `2.100.0` would
   have been refused as too old.
+  - Fix the comparison of the databases across repositories in the archives
+  service. Repository keys which do not follow each other (eg. `repo1` and
+  `repo3`) raised a false "database mismatch across repos" alert, and
+  repositories with a key of two digits were not always compared.
+  - Fix the detection of the current database of a stanza once its history
+  holds ten of them: the tenth one was ignored.
 
 2024-07-05 v2.4:
 

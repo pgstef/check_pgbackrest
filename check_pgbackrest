@@ -1023,17 +1023,19 @@ sub check_wal_archives {
         my %latest_db;
         foreach my $db (@{$backups_info->{'db'}}) {
             my $repo_key = $db->{'repo-key'};
-            if ( not $latest_db{$repo_key}{'id'} or $latest_db{$repo_key}{'id'} lt $db->{'id'} ) {
+            if ( not $latest_db{$repo_key}{'id'} or $latest_db{$repo_key}{'id'} < $db->{'id'} ) {
                 $latest_db{$repo_key}{'id'} = $db->{'id'};
                 $latest_db{$repo_key}{'system-id'} = $db->{'system-id'};
                 $latest_db{$repo_key}{'version'} = $db->{'version'};
             }
         }
 
-        my @repo_keys = sort(keys %latest_db);
-        for(my $i = $repo_keys[0]; $i < $repo_keys[-1]; $i++){
-            if ( $latest_db{$i}{'system-id'} ne $latest_db{$i+1}{'system-id'} ||
-                 $latest_db{$i}{'version'} ne $latest_db{$i+1}{'version'} ) {
+        # Compare every repository with the first one: the repository keys are
+        # not always contiguous (eg. repo1 and repo3)
+        my @repo_keys = sort { $a <=> $b } keys %latest_db;
+        foreach my $repo_key (@repo_keys) {
+            if ( $latest_db{$repo_key}{'system-id'} ne $latest_db{$repo_keys[0]}{'system-id'} ||
+                 $latest_db{$repo_key}{'version'} ne $latest_db{$repo_keys[0]}{'version'} ) {
                 return critical $me, ['database mismatch across repos'];
             }
         }
