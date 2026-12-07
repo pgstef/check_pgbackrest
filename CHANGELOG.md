@@ -42,6 +42,16 @@ Changelog
   raised them, eg. `backups are too old (--retention-age)`. Monitoring rules
   matching the previous text have to be adapted. (Contributed by Christophe
   Courtois)
+  - The archives service now detects when the highest timeline found in the
+  repository forked before the backups, which go on on the previous timeline.
+  This happens when another instance archives to the same repository, eg.
+  after a restore. It fails early with "latest backup is on timeline 2, but WAL
+  archives exist on timeline 3 which forked before it", rather than looking for
+  the end of the timeline until all the memory is used, or leaving out the WAL
+  segments needed by the latest backup.
+  - Follow the ancestors of the latest timeline as listed in its history file,
+  rather than expecting timeline ids to follow each other: a timeline 4 coming
+  from timeline 2 raised a false "00000003 boundary WAL not determined" alert.
 
 2024-07-05 v2.4:
 
