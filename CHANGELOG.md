@@ -48,8 +48,9 @@ Changelog
   pgBackRest does not support anymore. It was applied to a stanza whose history
   started with such a version, where a missing segment `FF` of the current
   database went unnoticed.
-  - `--wal-segsize` only accepts the b, k, m and g units: a size in TB and
-  above or in percent made no sense for a WAL segment.
+  - Check the `--wal-segsize` value: as for PostgreSQL, it must be a power of
+  two between 1MB and 1GB, with the b, k, m or g units. Other values ended in
+  Perl errors, or were accepted and gave wrong results.
   - Ignore the log messages pgBackRest prints before its output, eg. the
   warning about an invalid option in its configuration file.
   - Fix the `pgbackrest_version` service when `--config` is used: the option

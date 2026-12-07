@@ -486,28 +486,25 @@ sub get_time($) {
 # Handle size units
 #-----------------------------------------------------------------------------
 
-# Return a size in bytes from a size with unit.
+# Return a size in bytes from a size with unit (b, k, m or g, the factor between
+# units being 1024), or nothing when it is not a size.
 sub get_size($) {
     my $str_size = shift;
-    my $size     = 0;
-    my $unit     = '';
+    my %factor   = ( 'b' => 1, 'k' => 1024, 'm' => 1024**2, 'g' => 1024**3 );
 
-    die "Only integers are accepted as size. Adjust the unit to your need.\n"
-        if $str_size =~ /[.,]/;
+    return unless $str_size =~ /^([0-9]+)(?:(b)|([kmg])[bo]?)?$/i;
 
-    $str_size =~ /^([0-9]+)(.*)$/;
+    return $1 * $factor{ lc( $2 || $3 || 'b' ) };
+}
 
-    $size = int($1);
-    $unit = lc($2);
+# Return 1 if a size is one PostgreSQL accepts for its WAL segments: a power of
+# two between 1MB and 1GB.
+sub is_wal_segsize($) {
+    my $size = get_size( shift() );
 
-    return $size unless $unit ne '';
-
-    return $size           if $unit eq 'b';
-    return $size * 1024    if $unit =~ '^k[bo]?$';
-    return $size * 1024**2 if $unit =~ '^m[bo]?$';
-    return $size * 1024**3 if $unit =~ '^g[bo]?$';
-
-    die("Unknown size unit: $unit\n");
+    return 0 unless defined $size;
+    return 0 if $size < get_size('1MB') or $size > get_size('1GB');
+    return ( $size & ( $size - 1 ) ) == 0 ? 1 : 0;
 }
 
 # Interact with pgBackRest
@@ -899,13 +896,13 @@ sub check_retention {
 Check if all archived WALs exist between the oldest and the latest 
 WAL needed for the recovery.
 
-Use the C<--wal-segsize> argument to set the WAL segment size.
+Use the C<--wal-segsize> argument to set the WAL segment size (default:
+C<16MB>). As for PostgreSQL, it must be a power of two between C<1MB> and
+C<1GB>.
 
 The following units are accepted (not case sensitive):
-b (Byte), k (KB), m (MB) or g (GB). Only integers are accepted.
-Eg. C<1.5MB> will be refused, use C<1500kB>.
-
-The factor between units is 1024 bytes. Eg. C<1g = 1G = 1024*1024*1024.> 
+b (Byte), k (KB), m (MB) or g (GB). The factor between units is 1024 bytes.
+Eg. C<1g = 1G = 1024*1024*1024.>
 
 Use the C<--ignore-archived-before> argument to ignore the archived 
 WALs generated before the provided interval. Used to only check the
@@ -1544,6 +1541,12 @@ pod2usage(
     -message => 'FATAL: "target-version" is only allowed with "check_pgb_version" and "pgbackrest_version" service.',
     -exitval => 127
 ) if ( $args{'target-version'} and ( $args{'service'} ne 'check_pgb_version' and $args{'service'} ne 'pgbackrest_version'));
+
+# Check the WAL segment size
+pod2usage(
+    -message => 'FATAL: "wal-segsize" must be a power of two between 1MB and 1GB.',
+    -exitval => 127
+) unless is_wal_segsize($args{'wal-segsize'});
 
 # Output format
 for ( $args{'output'} ) {

@@ -98,14 +98,13 @@ DESCRIPTION
         Check if all archived WALs exist between the oldest and the latest
         WAL needed for the recovery.
 
-        Use the "--wal-segsize" argument to set the WAL segment size.
+        Use the "--wal-segsize" argument to set the WAL segment size
+        (default: "16MB"). As for PostgreSQL, it must be a power of two
+        between "1MB" and "1GB".
 
         The following units are accepted (not case sensitive): b (Byte), k
-        (KB), m (MB) or g (GB). Only integers are accepted. Eg. "1.5MB" will
-        be refused, use "1500kB".
-
-        The factor between units is 1024 bytes. Eg. "1g = 1G =
-        1024*1024*1024."
+        (KB), m (MB) or g (GB). The factor between units is 1024 bytes. Eg.
+        "1g = 1G = 1024*1024*1024."
 
         Use the "--ignore-archived-before" argument to ignore the archived
         WALs generated before the provided interval. Used to only check the
