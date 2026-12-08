@@ -42,34 +42,23 @@ terminated by a signal.
 
 =cut
 
-use vars qw($VERSION $PROGRAM $PGBR_SUPPORT $INIT_TIME);
 use strict;
 use warnings;
 use Getopt::Long qw(:config bundling no_ignore_case_always);
 use Pod::Usage;
 
-# Display error message if some specific modules are not loaded
+# Display error message if the JSON module is not loaded
 BEGIN {
-    my(@DBs, @missingDBs, $mod);
-
-    @DBs = qw(JSON);
-    for $mod (@DBs) {
-        if (eval "require $mod") {
-            $mod->import();
-        } else {
-            push @missingDBs, $mod;
-        }
-    }
-    die "@missingDBs module(s) not loaded.\n" if @missingDBs;
+    eval { require JSON; JSON->import(); 1 } or die "JSON module(s) not loaded.\n";
 }
 
 # Reference to the output sub
 my $output_fmt;
 
-$VERSION = '2.5dev';
-$PROGRAM = 'check_pgbackrest';
-$PGBR_SUPPORT = '2.55.0';
-$INIT_TIME = time();
+our $VERSION = '2.5dev';
+my $PROGRAM = 'check_pgbackrest';
+my $PGBR_SUPPORT = '2.55.0';
+my $INIT_TIME = time();
 
 # Available services and descriptions.
 #-----------------------------------------------------------------------------
@@ -178,7 +167,9 @@ $0 = $PROGRAM;
 # the options. The documentation is read from this script, which is not found
 # with the name given to the program above.
 sub usage {
-    pod2usage( -input => $orig_name, @_ );
+    my @options = @_;
+
+    return pod2usage( -input => $orig_name, @options );
 }
 
 # Stop on kill -1, -2, -3 or -15
@@ -222,26 +213,37 @@ my @TimeKeys = ("latest_bck_age", "latest_full_age", "latest_archive_age", "olde
 my @CountKeys = ("full", "diff", "incr", "num_unique_archives", "num_missing_archives");
 
 sub dprint {
+    my @messages = @_;
+
     return unless $args{'debug'};
-    foreach (@_) {
-        print "DEBUG: $_";
-    }
+    print "DEBUG: $_" foreach @messages;
+
+    return;
 }
 
-sub unknown($;$$$) {
-    return $output_fmt->( 3, $_[0], $_[1], $_[2], $_[3] );
+# Print the result of a service with a status, in the output format, and
+# return the exit code of that status.
+# Parameters: the label of the service, then references to the list of its
+# messages, of its details ("key=value") and of the details which are only for
+# the human and json formats.
+sub unknown {
+    my @result = @_;
+    return $output_fmt->( 3, @result );
 }
 
-sub critical($;$$$) {
-    return $output_fmt->( 2, $_[0], $_[1], $_[2], $_[3] );
+sub critical {
+    my @result = @_;
+    return $output_fmt->( 2, @result );
 }
 
-sub warning($;$$$) {
-    return $output_fmt->( 1, $_[0], $_[1], $_[2], $_[3] );
+sub warning {
+    my @result = @_;
+    return $output_fmt->( 1, @result );
 }
 
-sub ok($;$$$) {
-    return $output_fmt->( 0, $_[0], $_[1], $_[2], $_[3] );
+sub ok {
+    my @result = @_;
+    return $output_fmt->( 0, @result );
 }
 
 # Stop with the UNKNOWN status when the service can't be completed: the message
@@ -260,7 +262,8 @@ sub exit_unknown {
 # performance data: it can't be part of a message (eg. of an error reported by
 # pgBackRest).
 sub nagios_text {
-    my $text = join( ', ', @_ );
+    my @messages = @_;
+    my $text     = join( ', ', @messages );
 
     $text =~ s/\s*\n\s*/ /g;
     $text =~ s/\|/ /g;
@@ -279,17 +282,12 @@ sub xml_text {
     return $text;
 }
 
-sub human_output ($$;$$$) {
-    my $rc      = shift;
-    my $service = shift;
+sub human_output {
+    my ( $rc, $service, $msg_ref, $longmsg_ref, $human_only_longmsg_ref ) = @_;
     my $ret;
-    my @msg;
-    my @longmsg;
-    my @human_only_longmsg;
-
-    @msg      = @{ $_[0] } if defined $_[0];
-    @longmsg  = @{ $_[1] } if defined $_[1];
-    @human_only_longmsg  = @{ $_[2] } if defined $_[2];
+    my @msg                = $msg_ref                ? @{$msg_ref}                : ();
+    my @longmsg            = $longmsg_ref            ? @{$longmsg_ref}            : ();
+    my @human_only_longmsg = $human_only_longmsg_ref ? @{$human_only_longmsg_ref} : ();
 
     $ret  = sprintf "%-15s: %s\n", 'Service', $service;
 
@@ -306,17 +304,12 @@ sub human_output ($$;$$$) {
     return $rc;
 }
 
-sub json_output ($$;$$$) {
-    my $rc      = shift;
-    my $service = shift;
-    my @msg;
-    my @longmsg;
-    my @human_only_longmsg;
+sub json_output {
+    my ( $rc, $service, $msg_ref, $longmsg_ref, $human_only_longmsg_ref ) = @_;
+    my @msg                = $msg_ref                ? @{$msg_ref}                : ();
+    my @longmsg            = $longmsg_ref            ? @{$longmsg_ref}            : ();
+    my @human_only_longmsg = $human_only_longmsg_ref ? @{$human_only_longmsg_ref} : ();
 
-    @msg      = @{ $_[0] } if defined $_[0];
-    @longmsg  = @{ $_[1] } if defined $_[1];
-    @human_only_longmsg  = @{ $_[2] } if defined $_[2];
-    
     my %json_hash = ('service' => $service);
     my @rc_long = ("OK", "WARNING", "CRITICAL", "UNKNOWN");
     $json_hash{'status'}{'code'} = $rc;
@@ -333,19 +326,15 @@ sub json_output ($$;$$$) {
     return $rc;
 }
 
-sub nagios_output ($$;$$) {
-    my $rc  = shift;
-    my $ret = shift;
-    my @msg;
-    my @longmsg;
+sub nagios_output {
+    my ( $rc, $ret, $msg_ref, $longmsg_ref ) = @_;
+    my @msg     = $msg_ref     ? @{$msg_ref}     : ();
+    my @longmsg = $longmsg_ref ? @{$longmsg_ref} : ();
 
     $ret .= " OK"       if $rc == 0;
     $ret .= " WARNING"  if $rc == 1;
     $ret .= " CRITICAL" if $rc == 2;
     $ret .= " UNKNOWN"  if $rc == 3;
-
-    @msg      = @{ $_[0] } if defined $_[0];
-    @longmsg  = @{ $_[1] } if defined $_[1];
 
     $ret .= " - ". nagios_text(@msg)     if @msg;
     $ret .= " | ". join( ' ', @longmsg ) if @longmsg;
@@ -354,14 +343,10 @@ sub nagios_output ($$;$$) {
     return $rc;
 }
 
-sub nagios_strict_output ($$;$$) {
-    my $rc  = shift;
-    my $service = shift;
-    my @msg;
-    my @longmsg;
-
-    @msg      = @{ $_[0] } if defined $_[0];
-    @longmsg  = @{ $_[1] } if defined $_[1];
+sub nagios_strict_output {
+    my ( $rc, $service, $msg_ref, $longmsg_ref ) = @_;
+    my @msg     = $msg_ref     ? @{$msg_ref}     : ();
+    my @longmsg = $longmsg_ref ? @{$longmsg_ref} : ();
 
     # Generate TEXT message
     my $text;
@@ -376,7 +361,7 @@ sub nagios_strict_output ($$;$$) {
     foreach my $msg_to_split (@longmsg) {
         my ($key, $value) = split(/=/, $msg_to_split);
 
-        if ( grep /^$key$/, @TimeKeys or grep /^$key$/, @CountKeys ) {
+        if ( grep { $_ eq $key } @TimeKeys, @CountKeys ) {
             push @longmsg_strict, $msg_to_split;
         }
     }
@@ -386,15 +371,11 @@ sub nagios_strict_output ($$;$$) {
     return $rc;
 }
 
-sub prtg_output ($$;$$) {
-    my $rc  = shift;
-    my $service = shift;
-    my @msg;
-    my @longmsg;
+sub prtg_output {
+    my ( $rc, $service, $msg_ref, $longmsg_ref ) = @_;
+    my @msg     = $msg_ref     ? @{$msg_ref}     : ();
+    my @longmsg = $longmsg_ref ? @{$longmsg_ref} : ();
     my @textmsg;
-
-    @msg      = @{ $_[0] } if defined $_[0];
-    @longmsg  = @{ $_[1] } if defined $_[1];
 
     # Generate TEXT message
     my $text = "<text>";
@@ -413,11 +394,11 @@ sub prtg_output ($$;$$) {
     foreach my $msg_to_split (@longmsg) {
         my ($key, $value) = split(/=/, $msg_to_split);
 
-        if ( grep /^$key$/, @TimeKeys ) {
+        if ( grep { $_ eq $key } @TimeKeys ) {
             chop($value);
             $results .= "<result><channel>$key</channel><value>$value</value><Unit>TimeSeconds</Unit></result>";
 
-        } elsif ( grep /^$key$/, @CountKeys ) {
+        } elsif ( grep { $_ eq $key } @CountKeys ) {
             $results .= "<result><channel>$key</channel><value>$value</value><Unit>Count</Unit></result>";
 
         } else {
@@ -435,7 +416,7 @@ sub prtg_output ($$;$$) {
 # Handle time intervals
 #-----------------------------------------------------------------------------
 
-sub is_time($){
+sub is_time {
     my $str_time = lc( shift() );
     return 1 if ( $str_time
         =~ /^(\s*([0-9]\s*[smhd]?\s*))+$/
@@ -445,7 +426,7 @@ sub is_time($){
 
 # Return formatted time string with units.
 # Parameter: duration in seconds
-sub to_interval($) {
+sub to_interval {
     my $val      = shift;
     my $interval = '';
 
@@ -483,7 +464,7 @@ sub to_interval($) {
     return $interval;
 }
 
-sub to_interval_output_dependent($) {
+sub to_interval_output_dependent {
     my $val      = shift;
     my $interval = '';
 
@@ -494,7 +475,7 @@ sub to_interval_output_dependent($) {
 }
 
 # Return a duration in seconds from an interval (with units).
-sub get_time($) {
+sub get_time {
     my $str_time = lc( shift() );
     my $ts       = 0;
     my %seconds  = ( 's' => 1, 'm' => 60, 'h' => 3600, 'd' => 86400 );
@@ -518,7 +499,7 @@ sub get_time($) {
 
 # Return a size in bytes from a size with unit (b, k, m or g, the factor between
 # units being 1024), or nothing when it is not a size.
-sub get_size($) {
+sub get_size {
     my $str_size = shift;
     my %factor   = ( 'b' => 1, 'k' => 1024, 'm' => 1024**2, 'g' => 1024**3 );
 
@@ -529,7 +510,7 @@ sub get_size($) {
 
 # Return 1 if a size is one PostgreSQL accepts for its WAL segments: a power of
 # two between 1MB and 1GB.
-sub is_wal_segsize($) {
+sub is_wal_segsize {
     my $size = get_size( shift() );
 
     return 0 unless defined $size;
@@ -608,7 +589,7 @@ sub pgbackrest_json {
 
     my $message = "pgbackrest $name did not return valid JSON";
     $message .= ": ".substr($1, 0, 200) if $output =~ /^\s*(\S.*)$/m;
-    exit_unknown($message);
+    return exit_unknown($message);
 }
 
 sub pgbackrest_info {
@@ -635,7 +616,7 @@ sub pgbackrest_info {
         return $line if($line->{'name'} eq $args{'stanza'});
     }
 
-    exit_unknown("pgbackrest info did not return the stanza \"".$args{'stanza'}."\"");
+    return exit_unknown("pgbackrest info did not return the stanza \"".$args{'stanza'}."\"");
 }
 
 sub pgbackrest_get {
@@ -706,7 +687,7 @@ sub pgbackrest_version {
 
     my $message = "pgbackrest version did not return a version";
     $message .= ": ".substr($1, 0, 200) if $output =~ /^\s*(\S.*)$/m;
-    exit_unknown($message);
+    return exit_unknown($message);
 }
 
 # Stop with the UNKNOWN status when pgBackRest is older than the oldest version
@@ -721,6 +702,8 @@ sub check_pgbackrest_support {
         if version_older_than($version, $PGBR_SUPPORT);
 
     $pgbackrest_supported = 1;
+
+    return;
 }
 
 # Return the current database of the stanza in each repository: its id in the
@@ -746,8 +729,9 @@ sub get_latest_db {
 # The numbers of the versions are compared one by one: 2.100.0 is newer than
 # 2.55.0, and what follows the numbers (eg. "dev") is ignored.
 sub version_older_than {
-    my @version   = ( $_[0] =~ /^(\d+(?:\.\d+)*)/ ) ? split( /\./, $1 ) : ();
-    my @reference = ( $_[1] =~ /^(\d+(?:\.\d+)*)/ ) ? split( /\./, $1 ) : ();
+    my ( $version, $reference ) = @_;
+    my @version   = ( $version   =~ /^(\d+(?:\.\d+)*)/ ) ? split( /\./, $1 ) : ();
+    my @reference = ( $reference =~ /^(\d+(?:\.\d+)*)/ ) ? split( /\./, $1 ) : ();
     my $last      = $#version > $#reference ? $#version : $#reference;
 
     foreach my $i ( 0 .. $last ) {
@@ -800,8 +784,9 @@ Arguments are not mandatory to only show some information.
 =cut
 
 sub check_retention {
+    my ($args_ref)     = @_;
     my $me             = $services{'retention'}{'label'};
-    my %args           = %{ $_[0] };
+    my %args           = %{$args_ref};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1128,7 +1113,7 @@ sub generate_needed_wal_archives_list {
     my @needed_wal_archives_list;
     push @needed_wal_archives_list, $min_wal;
 
-    for ( my $i=0, my $j=1; $curr lt $max_wal ; $i++, $j++ ) {
+    for ( my $j = 1; $curr lt $max_wal; $j++ ) {
         $curr = sprintf('%08X%08X%08X',
             $timeline,
             $wal + int(($seg + $j)/$seg_per_wal),
@@ -1153,13 +1138,16 @@ sub generate_needed_wal_archives_list {
         );
     }
 
-    my @unique_needed_wal_archives_list = do { my %seen; grep { !$seen{$_}++ } @needed_wal_archives_list };
-    return sort @unique_needed_wal_archives_list;
+    my %seen;
+    my @unique_needed_wal_archives_list = sort grep { !$seen{$_}++ } @needed_wal_archives_list;
+
+    return @unique_needed_wal_archives_list;
 }
 
 sub check_wal_archives {
+    my ($args_ref)     = @_;
     my $me             = $services{'archives'}{'label'};
-    my %args           = %{ $_[0] };
+    my %args           = %{$args_ref};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1227,7 +1215,7 @@ sub check_wal_archives {
         # Get all the WAL archives and history files
         $start_time = time();
         dprint("Get all the WAL archives and history files...\n");
-        my ($filelist_ref, $timeline_end_ref) = &get_archived_wal_list($min_wal, $max_wal, \%args, \%archives_dir);
+        my ($filelist_ref, $timeline_end_ref) = get_archived_wal_list($min_wal, $max_wal, \%args, \%archives_dir);
         my %filelist;
         %filelist = %{ $filelist_ref } if $filelist_ref;
         my @filelist_simplified = sort(keys %filelist);
@@ -1252,8 +1240,8 @@ sub check_wal_archives {
         }
 
         # Check min/max exists, start = min, last = max ?
-        return critical $me, ['min WAL not found: '.$min_wal] if($min_wal && ! grep( /^$min_wal$/, @filelist_simplified ));
-        return critical $me, ['max WAL not found: '.$max_wal] if($max_wal && ! grep( /^$max_wal$/, @filelist_simplified ));
+        return critical $me, ['min WAL not found: '.$min_wal] if($min_wal && ! $filelist{$min_wal});
+        return critical $me, ['max WAL not found: '.$max_wal] if($max_wal && ! $filelist{$max_wal});
         push @warn_msg, "min WAL is not the oldest archive" if($min_wal && $filelist{$first_wal_in_list}[0] lt $min_wal);
         push @warn_msg, "max WAL is not the latest archive" if($max_wal && $filelist{$last_wal_in_list}[0] gt $max_wal);
 
@@ -1304,7 +1292,7 @@ sub check_wal_archives {
         my $seg_per_wal = get_size('4GB') / get_size($args{'wal-segsize'});
         dprint("Get all the needed WAL archives...\n");
         $start_time = time();
-        my @needed_wal_archives_list=&generate_needed_wal_archives_list($min_wal, $max_wal, \%timeline_end, $seg_per_wal, \%args);
+        my @needed_wal_archives_list = generate_needed_wal_archives_list($min_wal, $max_wal, \%timeline_end, $seg_per_wal, \%args);
         dprint("!> Get all the needed WAL archives took ".(time() - $start_time)."s\n");
 
         # Print human_only_longmsg
@@ -1356,7 +1344,7 @@ sub check_wal_archives {
                 next;
             }
 
-            foreach my $needed_wal (&generate_needed_wal_archives_list($line->{'archive'}->{'start'}, $line->{'archive'}->{'stop'}, \%timeline_end, $seg_per_wal, \%args)) {
+            foreach my $needed_wal (generate_needed_wal_archives_list($line->{'archive'}->{'start'}, $line->{'archive'}->{'stop'}, \%timeline_end, $seg_per_wal, \%args)) {
                 unless ( $filelist{ $needed_wal } ) {
                     push @crit_missing_files => $needed_wal;
                 }
@@ -1420,8 +1408,9 @@ You must provide the expected version using C<--target-version>.
 =cut
 
 sub check_check_pgbackrest_version {
+    my ($args_ref)     = @_;
     my $me             = $services{'check_pgb_version'}{'label'};
-    my %args           = %{ $_[0] };
+    my %args           = %{$args_ref};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1458,8 +1447,9 @@ You must provide the expected version using C<--target-version>.
 =cut
 
 sub check_pgbackrest_version {
+    my ($args_ref)     = @_;
     my $me             = $services{'pgbackrest_version'}{'label'};
-    my %args           = %{ $_[0] };
+    my %args           = %{$args_ref};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1569,7 +1559,7 @@ foreach( @specific_args ){
     usage(
         -message => "FATAL: \"$_\" is only allowed with \"archives\" service and \"debug\" option.",
         -exitval => 127
-    ) if ( $args{$_} and ( $args{'service'} ne 'archives' or ! $args{'debug'} ));
+    ) if ( $args{$_} and ( $args{'service'} ne 'archives' or not $args{'debug'} ));
 }
 
 # Check "check_pgb_version" and "pgbackrest_version" specific arg --target-version
