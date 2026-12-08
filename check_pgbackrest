@@ -262,6 +262,29 @@ sub exit_unknown {
     exit unknown( $services{ $args{'service'} }{'label'}, [ $message ] );
 }
 
+# Messages as one line of text for the Nagios outputs, where a "|" starts the
+# performance data: it can't be part of a message (eg. of an error reported by
+# pgBackRest).
+sub nagios_text {
+    my $text = join( ', ', @_ );
+
+    $text =~ s/\s*\n\s*/ /g;
+    $text =~ s/\|/ /g;
+
+    return $text;
+}
+
+# Text for the XML of the PRTG output
+sub xml_text {
+    my $text = shift;
+
+    $text =~ s/&/&amp;/g;
+    $text =~ s/</&lt;/g;
+    $text =~ s/>/&gt;/g;
+
+    return $text;
+}
+
 sub human_output ($$;$$$) {
     my $rc      = shift;
     my $service = shift;
@@ -330,7 +353,7 @@ sub nagios_output ($$;$$) {
     @msg      = @{ $_[0] } if defined $_[0];
     @longmsg  = @{ $_[1] } if defined $_[1];
 
-    $ret .= " - ". join( ', ', @msg )    if @msg;
+    $ret .= " - ". nagios_text(@msg)     if @msg;
     $ret .= " | ". join( ' ', @longmsg ) if @longmsg;
 
     print $ret;
@@ -352,7 +375,7 @@ sub nagios_strict_output ($$;$$) {
     $text .= $service . " WARNING"  if $rc == 1;
     $text .= $service . " CRITICAL" if $rc == 2;
     $text .= $service . " UNKNOWN"  if $rc == 3;
-    $text .= " - ". join( ', ', @msg )  if @msg;
+    $text .= " - ". nagios_text(@msg)  if @msg;
 
     # Enforce Nagios strict specs, filter out some keys
     my @longmsg_strict;
@@ -385,7 +408,7 @@ sub prtg_output ($$;$$) {
     $text .= $service . " WARNING"  if $rc == 1;
     $text .= $service . " CRITICAL" if $rc == 2;
     $text .= $service . " UNKNOWN"  if $rc == 3;
-    $text .= " - ". join( ', ', @msg )  if @msg;
+    $text .= " - ". xml_text( join( ', ', @msg ) )  if @msg;
 
     # Generate service status result
     my $results = "<result><channel>status</channel><value>$rc</value>";
@@ -409,7 +432,7 @@ sub prtg_output ($$;$$) {
         }
     }
 
-    $text .= " - ". join( ', ', @textmsg )  if @textmsg;
+    $text .= " - ". xml_text( join( ', ', @textmsg ) )  if @textmsg;
     $text .= "</text>";
     print "<prtg>" . $results . $text. "</prtg>";
     return $rc;

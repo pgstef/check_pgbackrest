@@ -78,6 +78,11 @@ Changelog
   not reach one of them: pgBackRest then reports the stanza in error
   ("database mismatch across repos") and each repository as ok. The error of
   the stanza is now reported as `CRITICAL` when no repository is in error.
+  - Escape the messages in the output: in the `nagios` and `nagios_strict`
+  formats a message is written on one line and a `|`, which starts the
+  performance data, is replaced by a space; in the `prtg` format `&`, `<` and
+  `>` are escaped. These characters can be found in the error messages of
+  pgBackRest.
   - Fix `--help` where `perldoc` is not installed, eg. on Debian and Ubuntu
   without the `perl-doc` package: the source code of the plugin was printed
   instead of its documentation. The plugin doesn't call `perldoc` anymore.
