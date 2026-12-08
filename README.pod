@@ -84,7 +84,8 @@ List available services.
 
 =item B<--debug>
 
-Print some debug messages.
+Print some debug messages on the standard error: the standard output only
+holds the result of the service, in the chosen output format.
 
 =item B<-V>, B<--version>
 

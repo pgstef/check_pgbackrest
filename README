@@ -73,7 +73,8 @@ DESCRIPTION
         List available services.
 
     --debug
-        Print some debug messages.
+        Print some debug messages on the standard error: the standard output
+        only holds the result of the service, in the chosen output format.
 
     -V, --version
         Print version and exit.

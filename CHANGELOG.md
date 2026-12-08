@@ -96,6 +96,9 @@ Changelog
   - Fix `--help` where `perldoc` is not installed, eg. on Debian and Ubuntu
   without the `perl-doc` package: the source code of the plugin was printed
   instead of its documentation. The plugin doesn't call `perldoc` anymore.
+  - The `--debug` messages are now printed on the standard error. They were
+  mixed with the result of the service on the standard output, which was not
+  valid JSON or XML anymore with `--output=json` or `--output=prtg`.
 
 2024-07-05 v2.4:
 

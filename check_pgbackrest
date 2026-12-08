@@ -144,7 +144,8 @@ List available services.
 
 =item B<--debug>
 
-Print some debug messages.
+Print some debug messages on the standard error: the standard output only
+holds the result of the service, in the chosen output format.
 
 =item B<-V>, B<--version>
 
@@ -222,7 +223,7 @@ sub dprint {
     my @messages = @_;
 
     return unless $args{'debug'};
-    print "DEBUG: $_" foreach @messages;
+    print {*STDERR} "DEBUG: $_" foreach @messages;
 
     return;
 }
