@@ -881,7 +881,7 @@ sub check_retention {
     }else{
         # Get the exact status code per repository
         foreach my $repo (@{$backups_info->{'repo'}}) {
-            push @crit_msg, "repo".$repo->{'key'}.": ".$repo->{'status'}->{'message'} if $repo->{'status'}->{'code'} gt 0;
+            push @crit_msg, "repo".$repo->{'key'}.": ".$repo->{'status'}->{'message'} if $repo->{'status'}->{'code'} > 0;
         }
     }
 
@@ -1242,7 +1242,7 @@ sub check_wal_archives {
         my $check_tl = hex(substr($min_wal, 0, 8));
         my $end_tl   = hex(substr($max_wal, 0, 8));
         my $nb_tl_switch = $end_tl - $check_tl;
-        dprint("$nb_tl_switch timeline switch(es) happened between $min_wal and $max_wal\n") if($nb_tl_switch gt 0);
+        dprint("$nb_tl_switch timeline switch(es) happened between $min_wal and $max_wal\n") if($nb_tl_switch > 0);
 
         # The timeline of max_wal is the highest one found in the repositories, which is not always the one
         # the backups are on: another instance may have archived there after a restore. The backups and
@@ -1366,7 +1366,7 @@ sub check_wal_archives {
     }else{
         # Get the exact status code per repository
         foreach my $repo (@{$backups_info->{'repo'}}) {
-            push @crit_msg, "repo".$repo->{'key'}.": ".$repo->{'status'}->{'message'} if $repo->{'status'}->{'code'} gt 0;
+            push @crit_msg, "repo".$repo->{'key'}.": ".$repo->{'status'}->{'message'} if $repo->{'status'}->{'code'} > 0;
         }
     }
 
