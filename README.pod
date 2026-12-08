@@ -148,7 +148,9 @@ C<backup in progress> and the percentage already copied, which is also given
 as performance data (C<backup_progress>). It never changes the status of the
 service. The message is C<backup or expire in progress> when pgBackRest gives
 no progress: a backup which is starting and the C<expire> command hold the
-same lock.
+same lock. That lock is a file on the host taking the backup: a backup in
+progress is only seen from that host, and from the hosts which reach the
+repository through it (repository host).
 
 Arguments are not mandatory to only show some information.
 

@@ -131,7 +131,10 @@ DESCRIPTION
         also given as performance data ("backup_progress"). It never changes
         the status of the service. The message is "backup or expire in
         progress" when pgBackRest gives no progress: a backup which is
-        starting and the "expire" command hold the same lock.
+        starting and the "expire" command hold the same lock. That lock is a
+        file on the host taking the backup: a backup in progress is only
+        seen from that host, and from the hosts which reach the repository
+        through it (repository host).
 
         Arguments are not mandatory to only show some information.
 
