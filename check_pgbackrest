@@ -195,18 +195,9 @@ sub usage_error {
     return usage( -message => "FATAL: $message", -exitval => 127 );
 }
 
-# Stop on kill -1, -2, -3 or -15
-# The handlers are set for the whole life of the process: no "local" here.
-## no critic (Variables::RequireLocalizedPunctuationVars)
-$SIG{'HUP'} = $SIG{'INT'} = $SIG{'QUIT'} = $SIG{'TERM'} = \&terminate;
-## use critic
-
 # Handle SIG: end with the UNKNOWN status
 sub terminate {
     my ($signal) = @_;
-
-    # Too early to answer in the output format of a service
-    die("SIG $signal caught.\n") unless $output_fmt;
 
     exit unknown( $services{ $args{'service'} }{'label'}, ["terminated by signal $signal"] );
 }
@@ -264,29 +255,38 @@ sub dprint {
     return;
 }
 
-# Print the result of a service with a status, in the output format, and
-# return the exit code of that status.
-# Parameters: the label of the service, then references to the list of its
-# messages, of its details ("key=value") and of the details which are only for
-# the human and json formats.
+my @STATUS = ( 'OK', 'WARNING', 'CRITICAL', 'UNKNOWN' );
+
+# Print the result of a service in the output format, and return its exit code.
+# Parameters: the exit code, the label of the service, then references to the
+# list of its messages (at least one), of its details ("key=value") and of the
+# details which are only for the human and json formats.
+sub result {
+    my ( $rc, $service, $msg_ref, $longmsg_ref, $human_only_longmsg_ref ) = @_;
+
+    return $output_fmt->( $rc, $service, $msg_ref, $longmsg_ref // [], $human_only_longmsg_ref // [] );
+}
+
+# Print the result of a service with a status, and return the exit code of that
+# status: see result() for the parameters which follow the exit code.
 sub unknown {
     my @result = @_;
-    return $output_fmt->( 3, @result );
+    return result( 3, @result );
 }
 
 sub critical {
     my @result = @_;
-    return $output_fmt->( 2, @result );
+    return result( 2, @result );
 }
 
 sub warning {
     my @result = @_;
-    return $output_fmt->( 1, @result );
+    return result( 1, @result );
 }
 
 sub ok {
     my @result = @_;
-    return $output_fmt->( 0, @result );
+    return result( 0, @result );
 }
 
 # Stop with the UNKNOWN status when the service can't be completed: the message
@@ -327,21 +327,11 @@ sub xml_text {
 
 sub human_output {
     my ( $rc, $service, $msg_ref, $longmsg_ref, $human_only_longmsg_ref ) = @_;
-    my $ret;
-    my @msg                = $msg_ref                ? @{$msg_ref}                : ();
-    my @longmsg            = $longmsg_ref            ? @{$longmsg_ref}            : ();
-    my @human_only_longmsg = $human_only_longmsg_ref ? @{$human_only_longmsg_ref} : ();
+    my $ret = sprintf "%-15s: %s\n", 'Service', $service;
 
-    $ret = sprintf "%-15s: %s\n", 'Service', $service;
-
-    $ret .= sprintf "%-15s: 0 (%s)\n", "Returns", "OK"       if $rc == 0;
-    $ret .= sprintf "%-15s: 1 (%s)\n", "Returns", "WARNING"  if $rc == 1;
-    $ret .= sprintf "%-15s: 2 (%s)\n", "Returns", "CRITICAL" if $rc == 2;
-    $ret .= sprintf "%-15s: 3 (%s)\n", "Returns", "UNKNOWN"  if $rc == 3;
-
-    $ret .= sprintf "%-15s: %s\n", "Message",      $_ foreach @msg;
-    $ret .= sprintf "%-15s: %s\n", "Long message", $_ foreach @longmsg;
-    $ret .= sprintf "%-15s: %s\n", "Long message", $_ foreach @human_only_longmsg;
+    $ret .= sprintf "%-15s: %d (%s)\n", "Returns",      $rc, $STATUS[$rc];
+    $ret .= sprintf "%-15s: %s\n",      "Message",      $_ foreach @{$msg_ref};
+    $ret .= sprintf "%-15s: %s\n",      "Long message", $_ foreach @{$longmsg_ref}, @{$human_only_longmsg_ref};
 
     print $ret;
     return $rc;
@@ -349,17 +339,13 @@ sub human_output {
 
 sub json_output {
     my ( $rc, $service, $msg_ref, $longmsg_ref, $human_only_longmsg_ref ) = @_;
-    my @msg                = $msg_ref                ? @{$msg_ref}                : ();
-    my @longmsg            = $longmsg_ref            ? @{$longmsg_ref}            : ();
-    my @human_only_longmsg = $human_only_longmsg_ref ? @{$human_only_longmsg_ref} : ();
+    my %json_hash = (
+        'service' => $service,
+        'status'  => { 'code' => $rc, 'message' => $STATUS[$rc] },
+        'message' => join( ', ', @{$msg_ref} ),
+    );
 
-    my %json_hash = ( 'service' => $service );
-    my @rc_long   = ( "OK", "WARNING", "CRITICAL", "UNKNOWN" );
-    $json_hash{'status'}{'code'}    = $rc;
-    $json_hash{'status'}{'message'} = $rc_long[$rc];
-    $json_hash{'message'}           = join( ', ', @msg ) if @msg;
-
-    foreach my $msg_to_split ( @longmsg, @human_only_longmsg ) {
+    foreach my $msg_to_split ( @{$longmsg_ref}, @{$human_only_longmsg_ref} ) {
         my ( $key, $value ) = split( /=/x, $msg_to_split );
         $json_hash{'long_message'}{$key} = $value;
     }
@@ -370,61 +356,27 @@ sub json_output {
 }
 
 sub nagios_output {
-    my ( $rc, $ret, $msg_ref, $longmsg_ref ) = @_;
-    my @msg     = $msg_ref     ? @{$msg_ref}     : ();
-    my @longmsg = $longmsg_ref ? @{$longmsg_ref} : ();
+    my ( $rc, $service, $msg_ref, $longmsg_ref ) = @_;
+    my $text = "$service $STATUS[$rc] - " . nagios_text( @{$msg_ref} );
 
-    $ret .= " OK"       if $rc == 0;
-    $ret .= " WARNING"  if $rc == 1;
-    $ret .= " CRITICAL" if $rc == 2;
-    $ret .= " UNKNOWN"  if $rc == 3;
+    $text .= " | " . join( ' ', @{$longmsg_ref} ) if @{$longmsg_ref};
 
-    $ret .= " - " . nagios_text(@msg)     if @msg;
-    $ret .= " | " . join( ' ', @longmsg ) if @longmsg;
-
-    print $ret;
+    print $text;
     return $rc;
 }
 
 sub nagios_strict_output {
     my ( $rc, $service, $msg_ref, $longmsg_ref ) = @_;
-    my @msg     = $msg_ref     ? @{$msg_ref}     : ();
-    my @longmsg = $longmsg_ref ? @{$longmsg_ref} : ();
 
-    # Generate TEXT message
-    my $text;
-    $text .= $service . " OK"          if $rc == 0;
-    $text .= $service . " WARNING"     if $rc == 1;
-    $text .= $service . " CRITICAL"    if $rc == 2;
-    $text .= $service . " UNKNOWN"     if $rc == 3;
-    $text .= " - " . nagios_text(@msg) if @msg;
+    # Enforce Nagios strict specs: only the details which are numbers
+    my @longmsg_strict = grep { exists $perfdata_unit{ ( split( /=/x, $_ ) )[0] } } @{$longmsg_ref};
 
-    # Enforce Nagios strict specs, filter out some keys
-    my @longmsg_strict;
-    foreach my $msg_to_split (@longmsg) {
-        my ( $key, $value ) = split( /=/x, $msg_to_split );
-
-        push @longmsg_strict, $msg_to_split if exists $perfdata_unit{$key};
-    }
-
-    $text .= " | " . join( ' ', @longmsg_strict ) if @longmsg_strict;
-    print $text;
-    return $rc;
+    return nagios_output( $rc, $service, $msg_ref, \@longmsg_strict );
 }
 
 sub prtg_output {
     my ( $rc, $service, $msg_ref, $longmsg_ref ) = @_;
-    my @msg     = $msg_ref     ? @{$msg_ref}     : ();
-    my @longmsg = $longmsg_ref ? @{$longmsg_ref} : ();
     my @textmsg;
-
-    # Generate TEXT message
-    my $text = "<text>";
-    $text .= $service . " OK"                       if $rc == 0;
-    $text .= $service . " WARNING"                  if $rc == 1;
-    $text .= $service . " CRITICAL"                 if $rc == 2;
-    $text .= $service . " UNKNOWN"                  if $rc == 3;
-    $text .= " - " . xml_text( join( ', ', @msg ) ) if @msg;
 
     # Generate service status result
     my $results = "<result><channel>status</channel><value>$rc</value>";
@@ -432,7 +384,7 @@ sub prtg_output {
     $results .= "<LimitMaxError>1</LimitMaxError>";
     $results .= "<LimitMode>1</LimitMode></result>";
 
-    foreach my $msg_to_split (@longmsg) {
+    foreach my $msg_to_split ( @{$longmsg_ref} ) {
         my ( $key, $value ) = split( /=/x, $msg_to_split );
 
         if ( my $unit = $perfdata_unit{$key} ) {
@@ -447,9 +399,11 @@ sub prtg_output {
         }
     }
 
+    # Generate TEXT message
+    my $text = "$service $STATUS[$rc] - " . xml_text( join( ', ', @{$msg_ref} ) );
     $text .= " - " . xml_text( join( ', ', @textmsg ) ) if @textmsg;
-    $text .= "</text>";
-    print "<prtg>" . $results . $text . "</prtg>";
+
+    print "<prtg>$results<text>$text</text></prtg>";
     return $rc;
 }
 
@@ -465,12 +419,8 @@ sub is_time {
 # Return formatted time string with units.
 # Parameter: duration in seconds
 sub to_interval {
-    my $val      = shift;
+    my $val      = int( shift() );
     my $interval = '';
-
-    return $val if $val =~ /^-?inf/ix;
-
-    $val = int($val);
 
     if ( $val >= 604800 ) {
         $interval = int( $val / 604800 ) . "w ";
@@ -503,11 +453,8 @@ sub to_interval {
 }
 
 sub to_interval_output_dependent {
-    my $val      = shift;
-    my $interval = '';
+    my $val = int( shift() );
 
-    return $val if $val =~ /^-?inf/ix;
-    $val = int($val);
     return to_interval($val) unless $args{'output'} =~ /^(?:nagios|nagios_strict|prtg)$/x;
     return "${val}s";
 }
@@ -805,13 +752,10 @@ sub get_latest_db {
     my $backups_info = shift;
     my %latest_db;
 
-    foreach my $db ( @{ $backups_info->{'db'} } ) {
-        my $repo_key = $db->{'repo-key'};
-        if ( not $latest_db{$repo_key}{'id'} or $latest_db{$repo_key}{'id'} < $db->{'id'} ) {
-            $latest_db{$repo_key}{'id'}        = $db->{'id'};
-            $latest_db{$repo_key}{'system-id'} = $db->{'system-id'};
-            $latest_db{$repo_key}{'version'}   = $db->{'version'};
-        }
+    # The highest id of a repository comes last
+    foreach my $db ( sort { $a->{'id'} <=> $b->{'id'} } @{ $backups_info->{'db'} } ) {
+        $latest_db{ $db->{'repo-key'} }
+            = { 'id' => $db->{'id'}, 'system-id' => $db->{'system-id'}, 'version' => $db->{'version'} };
     }
 
     return %latest_db;
@@ -1774,6 +1718,9 @@ sub main {
 
     check_arguments();
     $output_fmt = $output_formats{ $args{'output'} };
+
+    # Stop on kill -1, -2, -3 or -15, now that the service can answer in its output format
+    local @SIG{ 'HUP', 'INT', 'QUIT', 'TERM' } = ( \&terminate ) x 4;
 
     return $services{ $args{'service'} }{'sub'}->();
 }
