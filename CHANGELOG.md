@@ -83,6 +83,8 @@ Changelog
   performance data, is replaced by a space; in the `prtg` format `&`, `<` and
   `>` are escaped. These characters can be found in the error messages of
   pgBackRest.
+  - Check that the `--max-archives-check-number` value is a number: anything
+  else gave a Perl warning and a wrong "limit exceeded" answer.
   - Fix `--help` where `perldoc` is not installed, eg. on Debian and Ubuntu
   without the `perl-doc` package: the source code of the plugin was printed
   instead of its documentation. The plugin doesn't call `perldoc` anymore.

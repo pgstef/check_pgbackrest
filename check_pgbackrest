@@ -1515,7 +1515,7 @@ GetOptions(
         'list|l!',
         'list-archives|L!',
         'list-boundaries!',
-        'max-archives-check-number=s',
+        'max-archives-check-number=i',
         'output|O=s',
         'prefix|P=s',
         'repo=s',
