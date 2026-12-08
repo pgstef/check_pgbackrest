@@ -45,6 +45,7 @@ terminated by a signal.
 use strict;
 use warnings;
 use Getopt::Long qw(:config bundling no_ignore_case_always);
+use List::Util   qw(max);
 use Pod::Usage;
 
 # Display error message if the JSON module is not loaded
@@ -173,8 +174,10 @@ my %args = (
 );
 
 # Set name of the program without path*
+# The name is given for the whole life of the process: no "local" here, which
+# perlcritic asks for when a special variable is changed.
 my $orig_name = $0;
-$0 = $PROGRAM;
+$0 = $PROGRAM;    ## no critic (Variables::RequireLocalizedPunctuationVars)
 
 # Print the usage, or the whole documentation, and exit: see Pod::Usage for
 # the options. The documentation is read from this script, which is not found
@@ -186,7 +189,10 @@ sub usage {
 }
 
 # Stop on kill -1, -2, -3 or -15
+# The handlers are set for the whole life of the process: no "local" here.
+## no critic (Variables::RequireLocalizedPunctuationVars)
 $SIG{'HUP'} = $SIG{'INT'} = $SIG{'QUIT'} = $SIG{'TERM'} = \&terminate;
+## use critic
 
 # Handle SIG: end with the UNKNOWN status
 sub terminate {
@@ -220,13 +226,27 @@ sub list_services {
 # Handle output formats
 #-----------------------------------------------------------------------------
 
-# Define which @longmsg keys are durations, counts, sizes or percentages: the
-# other ones are not numbers.
-my @TimeKeys  = ( "latest_bck_age", "latest_bck_duration", "latest_full_age", "latest_archive_age", "oldest_bck_age" );
-my @CountKeys = ( "full",           "diff",                "incr", "num_unique_archives", "num_missing_archives" );
-my @SizeKeys
-    = ( "latest_bck_db_size", "latest_bck_size", "latest_bck_repo_size", "backups_repo_size", "archives_size" );
-my @PercentKeys = ("backup_progress");
+# The details of a result ("key=value") which are numbers, with the unit PRTG
+# has for them: durations are given in seconds ("10s"), sizes in bytes ("512B")
+# and percentages with their sign ("42%"). The other details are text.
+my %perfdata_unit = (
+    'full'                 => 'Count',
+    'diff'                 => 'Count',
+    'incr'                 => 'Count',
+    'latest_bck_age'       => 'TimeSeconds',
+    'latest_bck_duration'  => 'TimeSeconds',
+    'latest_bck_db_size'   => 'BytesDisk',
+    'latest_bck_size'      => 'BytesDisk',
+    'latest_bck_repo_size' => 'BytesDisk',
+    'latest_full_age'      => 'TimeSeconds',
+    'oldest_bck_age'       => 'TimeSeconds',
+    'backups_repo_size'    => 'BytesDisk',
+    'backup_progress'      => 'Percent',
+    'latest_archive_age'   => 'TimeSeconds',
+    'num_unique_archives'  => 'Count',
+    'archives_size'        => 'BytesDisk',
+    'num_missing_archives' => 'Count',
+);
 
 sub dprint {
     my @messages = @_;
@@ -267,8 +287,8 @@ sub ok {
 sub exit_unknown {
     my $message = shift;
 
-    $message =~ s/\s*\n\s*/ /g;
-    $message =~ s/^\s+|\s+$//g;
+    $message =~ s/\s*\n\s*/ /gx;
+    $message =~ s/^\s+|\s+$//gx;
     $message = substr( $message, 0, 500 ) . "..." if length($message) > 500;
 
     exit unknown( $services{ $args{'service'} }{'label'}, [$message] );
@@ -281,8 +301,8 @@ sub nagios_text {
     my @messages = @_;
     my $text     = join( ', ', @messages );
 
-    $text =~ s/\s*\n\s*/ /g;
-    $text =~ s/\|/ /g;
+    $text =~ s/\s*\n\s*/ /gx;
+    $text =~ s/[|]/ /gx;
 
     return $text;
 }
@@ -291,9 +311,9 @@ sub nagios_text {
 sub xml_text {
     my $text = shift;
 
-    $text =~ s/&/&amp;/g;
-    $text =~ s/</&lt;/g;
-    $text =~ s/>/&gt;/g;
+    $text =~ s/&/&amp;/gx;
+    $text =~ s/</&lt;/gx;
+    $text =~ s/>/&gt;/gx;
 
     return $text;
 }
@@ -333,7 +353,7 @@ sub json_output {
     $json_hash{'message'}           = join( ', ', @msg ) if @msg;
 
     foreach my $msg_to_split ( @longmsg, @human_only_longmsg ) {
-        my ( $key, $value ) = split( /=/, $msg_to_split );
+        my ( $key, $value ) = split( /=/x, $msg_to_split );
         $json_hash{'long_message'}{$key} = $value;
     }
 
@@ -375,11 +395,9 @@ sub nagios_strict_output {
     # Enforce Nagios strict specs, filter out some keys
     my @longmsg_strict;
     foreach my $msg_to_split (@longmsg) {
-        my ( $key, $value ) = split( /=/, $msg_to_split );
+        my ( $key, $value ) = split( /=/x, $msg_to_split );
 
-        if ( grep { $_ eq $key } @TimeKeys, @CountKeys, @SizeKeys, @PercentKeys ) {
-            push @longmsg_strict, $msg_to_split;
-        }
+        push @longmsg_strict, $msg_to_split if exists $perfdata_unit{$key};
     }
 
     $text .= " | " . join( ' ', @longmsg_strict ) if @longmsg_strict;
@@ -408,23 +426,13 @@ sub prtg_output {
     $results .= "<LimitMode>1</LimitMode></result>";
 
     foreach my $msg_to_split (@longmsg) {
-        my ( $key, $value ) = split( /=/, $msg_to_split );
+        my ( $key, $value ) = split( /=/x, $msg_to_split );
 
-        if ( grep { $_ eq $key } @TimeKeys ) {
-            chop($value);
-            $results .= "<result><channel>$key</channel><value>$value</value><Unit>TimeSeconds</Unit></result>";
+        if ( my $unit = $perfdata_unit{$key} ) {
 
-        } elsif ( grep { $_ eq $key } @CountKeys ) {
-            $results .= "<result><channel>$key</channel><value>$value</value><Unit>Count</Unit></result>";
-
-        } elsif ( grep { $_ eq $key } @SizeKeys ) {
-            chop($value);
-            $results .= "<result><channel>$key</channel><value>$value</value><Unit>BytesDisk</Unit></result>";
-
-        } elsif ( grep { $_ eq $key } @PercentKeys ) {
-            chop($value);
-            $results .= "<result><channel>$key</channel><value>$value</value><Unit>Percent</Unit></result>";
-
+            # A channel holds a number: without the unit which follows it
+            $value =~ s/\D+\z//x;
+            $results .= "<result><channel>$key</channel><value>$value</value><Unit>$unit</Unit></result>";
         } else {
 
             # Add extra keys to the text message
@@ -443,7 +451,7 @@ sub prtg_output {
 
 sub is_time {
     my $str_time = lc( shift() );
-    return 1 if ( $str_time =~ /^(\s*([0-9]\s*[smhd]?\s*))+$/ );
+    return 1 if ( $str_time =~ /^(?:\s*[0-9]\s*[smhd]?\s*)+$/x );
     return 0;
 }
 
@@ -453,7 +461,7 @@ sub to_interval {
     my $val      = shift;
     my $interval = '';
 
-    return $val if $val =~ /^-?inf/i;
+    return $val if $val =~ /^-?inf/ix;
 
     $val = int($val);
 
@@ -482,7 +490,7 @@ sub to_interval {
     return "${val}s" unless $interval;    # Return a value if $val <= 0
 
     # Weeks and days are followed by a space, which is not needed when nothing comes after
-    $interval =~ s/\s+$//;
+    $interval =~ s/\s+$//x;
 
     return $interval;
 }
@@ -491,9 +499,9 @@ sub to_interval_output_dependent {
     my $val      = shift;
     my $interval = '';
 
-    return $val if $val =~ /^-?inf/i;
+    return $val if $val =~ /^-?inf/ix;
     $val = int($val);
-    return to_interval($val) unless $args{'output'} =~ /^(nagios|nagios_strict|prtg)$/;
+    return to_interval($val) unless $args{'output'} =~ /^(?:nagios|nagios_strict|prtg)$/x;
     return "${val}s";
 }
 
@@ -509,7 +517,7 @@ sub get_time {
     # No bad units should exist after this line!
 
     # A value without unit is in seconds
-    while ( $str_time =~ /([0-9]+)\s*([smhd]?)/g ) {
+    while ( $str_time =~ /([0-9]+)\s*([smhd]?)/gx ) {
         $ts += $1 * $seconds{ $2 || 's' };
     }
 
@@ -534,7 +542,7 @@ sub to_size {
 
     # One decimal, when it is not zero
     $size = sprintf( "%.1f", $size );
-    $size =~ s/\.0$//;
+    $size =~ s/[.]0$//x;
 
     return $size . $units[$unit];
 }
@@ -544,7 +552,7 @@ sub to_size {
 sub to_size_output_dependent {
     my ($size) = @_;
 
-    return to_size($size) unless $args{'output'} =~ /^(nagios|nagios_strict|prtg)$/;
+    return to_size($size) unless $args{'output'} =~ /^(?:nagios|nagios_strict|prtg)$/x;
     return "${size}B";
 }
 
@@ -554,7 +562,7 @@ sub get_size {
     my $str_size = shift;
     my %factor   = ( 'b' => 1, 'k' => 1024, 'm' => 1024**2, 'g' => 1024**3 );
 
-    return unless $str_size =~ /^([0-9]+)(?:(b)|([kmg])[bo]?)?$/i;
+    return unless $str_size =~ /^([0-9]+)(?:(b)|([kmg])[bo]?)?$/ix;
 
     return $1 * $factor{ lc( $2 || $3 || 'b' ) };
 }
@@ -577,8 +585,9 @@ sub is_wal_segsize {
 #   ERROR: [055]: unable to open missing file
 #   P00   WARN: configuration file contains invalid option 'foo'
 #   2026-01-01 12:00:00.000 P00  ERROR: [031]: the 'info' command must not...
-my $pgbackrest_log_re
-    = qr/^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} )?(?:P\d+\s+)?(ASSERT|ERROR|WARN|INFO|DETAIL|DEBUG|TRACE): /;
+my $log_timestamp_re  = qr/\d{4}-\d{2}-\d{2}[ ]\d{2}:\d{2}:\d{2}[.]\d{3}[ ]/x;
+my $log_level_re      = qr/ASSERT|ERROR|WARN|INFO|DETAIL|DEBUG|TRACE/x;
+my $pgbackrest_log_re = qr/^(?:$log_timestamp_re)?(?:P\d+\s+)?($log_level_re):[ ]/x;
 
 # Quote a value for the shell which may run the pgBackRest command, so that
 # pgBackRest gets it as it is: the stanza name, the configuration file and the
@@ -588,11 +597,22 @@ my $pgbackrest_log_re
 sub shell_quote {
     my ($value) = @_;
 
-    return $value if $value =~ m{\A[A-Za-z0-9_./:=@%+,-]+\z};
+    return $value if $value =~ m{\A[A-Za-z0-9_./:=@%+,-]+\z}x;
 
-    $value =~ s/'/'\\''/g;
+    $value =~ s/'/'\\''/gx;
 
     return "'$value'";
+}
+
+# Why a command failed, when pgBackRest did not log any error: what the command
+# printed, or else how it ended.
+sub failure_reason {
+    my ( $cmd, $status, $exec_error, @lines ) = @_;
+
+    return join( '', @lines ) if grep { /\S/x } @lines;
+    return "cannot execute " .   ( split( /\s+/x, $cmd ) )[0] . ": $exec_error" if $status == -1;
+    return "exit code " .        ( $status >> 8 )                               if $status >> 8;
+    return "killed by signal " . ( $status & 127 );
 }
 
 # Run a pgBackRest command and return what it printed, without the log
@@ -603,7 +623,10 @@ sub pgbackrest_run {
     my $name = shift;
     my $cmd  = shift;
 
-    my @lines      = `$cmd 2>&1`;
+    # Run by a shell when the command holds something else than the redirection.
+    # perlcritic prefers IPC::Open3 to the backticks: they are kept because the
+    # command is a command line (--prefix, quoted values), which needs a shell.
+    my @lines      = `$cmd 2>&1`;    ## no critic (InputOutput::ProhibitBacktickOperators)
     my $status     = $?;
     my $exec_error = $!;
     my @output;
@@ -611,9 +634,9 @@ sub pgbackrest_run {
     my $log_level;
 
     foreach my $line (@lines) {
-        if ( $line =~ s/$pgbackrest_log_re/$1: / ) {
+        if ( $line =~ s/$pgbackrest_log_re/$1: /x ) {
             $log_level = $1;
-        } elsif ( not $log_level or $line !~ /^\s+\S/ ) {
+        } elsif ( not $log_level or $line !~ /^\s+\S/x ) {
             $log_level = undef;
         }
 
@@ -625,24 +648,21 @@ sub pgbackrest_run {
     }
 
     if ( $status != 0 ) {
-        my $reason;
-
-        if (@errors) {
-            $reason = join( '', @errors );
-        } elsif ( grep { /\S/ } @lines ) {
-            $reason = join( '', @lines );
-        } elsif ( $status == -1 ) {
-            $reason = "cannot execute " . ( split( /\s+/, $cmd ) )[0] . ": $exec_error";
-        } elsif ( $status >> 8 ) {
-            $reason = "exit code " . ( $status >> 8 );
-        } else {
-            $reason = "killed by signal " . ( $status & 127 );
-        }
+        my $reason = @errors ? join( '', @errors ) : failure_reason( $cmd, $status, $exec_error, @lines );
 
         exit_unknown("pgbackrest $name failed: $reason");
     }
 
     return join( '', @output );
+}
+
+# What a pgBackRest command printed instead of what was expected, to end a
+# message with: its first line which is not empty.
+sub unexpected_output {
+    my ($output) = @_;
+    my ($line)   = $output =~ /^\s*(\S.*)$/mx;
+
+    return defined $line ? ": " . substr( $line, 0, 200 ) : "";
 }
 
 # Decode the JSON output of a pgBackRest command.
@@ -654,9 +674,7 @@ sub pgbackrest_json {
     my $decoded_json = eval { decode_json($output) };
     return $decoded_json unless $@;
 
-    my $message = "pgbackrest $name did not return valid JSON";
-    $message .= ": " . substr( $1, 0, 200 ) if $output =~ /^\s*(\S.*)$/m;
-    return exit_unknown($message);
+    return exit_unknown( "pgbackrest $name did not return valid JSON" . unexpected_output($output) );
 }
 
 sub pgbackrest_info {
@@ -751,11 +769,10 @@ sub pgbackrest_version {
 
     dprint("pgBackRest version command was : '$version_cmd'\n");
     my $output = pgbackrest_run( 'version', $version_cmd );
-    return $1 if $output =~ /^pgBackRest (\S+)\s*$/m;
+    my ($version) = $output =~ /^pgBackRest[ ](\S+)\s*$/mx;
+    return $version if defined $version;
 
-    my $message = "pgbackrest version did not return a version";
-    $message .= ": " . substr( $1, 0, 200 ) if $output =~ /^\s*(\S.*)$/m;
-    return exit_unknown($message);
+    return exit_unknown( "pgbackrest version did not return a version" . unexpected_output($output) );
 }
 
 # Stop with the UNKNOWN status when pgBackRest is older than the oldest version
@@ -798,11 +815,12 @@ sub get_latest_db {
 # 2.55.0, and what follows the numbers (eg. "dev") is ignored.
 sub version_older_than {
     my ( $version, $reference ) = @_;
-    my @version   = ( $version   =~ /^(\d+(?:\.\d+)*)/ ) ? split( /\./, $1 ) : ();
-    my @reference = ( $reference =~ /^(\d+(?:\.\d+)*)/ ) ? split( /\./, $1 ) : ();
-    my $last      = $#version > $#reference ? $#version : $#reference;
 
-    foreach my $i ( 0 .. $last ) {
+    # The numbers and dots a version starts with
+    my @version   = split( /[.]/x, ( $version   =~ /^([\d.]*)/x )[0] );
+    my @reference = split( /[.]/x, ( $reference =~ /^([\d.]*)/x )[0] );
+
+    foreach my $i ( 0 .. max( $#version, $#reference ) ) {
         my $cmp = ( $version[$i] || 0 ) <=> ( $reference[$i] || 0 );
         return $cmp < 0 ? 1 : 0 if $cmp;
     }
@@ -868,9 +886,7 @@ Arguments are not mandatory to only show some information.
 =cut
 
 sub check_retention {
-    my ($args_ref) = @_;
-    my $me         = $services{'retention'}{'label'};
-    my %args       = %{$args_ref};
+    my $me = $services{'retention'}{'label'};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1099,21 +1115,21 @@ only the latest db system/version will be checked.
 sub get_archived_wal_list {
     my $min_wal      = shift;
     my $max_wal      = shift;
-    my $args_ref     = shift;
-    my %args         = %{$args_ref};
     my $archives_dir = shift;
-    my $suffix       = "(\.(gz|lz4|zst|xz|bz2))?";
 
     my %filelist;
     my %timeline_end;
-    my $filename_re_full = qr/[0-9A-F]{24}.*$suffix$/;
+
+    # A WAL segment is archived as its name followed by a checksum and, when compressed, by an extension
+    my $filename_re_full = qr/[0-9A-F]{24}/x;
 
     # Backup history files (eg. 000000010000000000000002.00000028.backup) are named after the WAL segment where
     # a backup started, but are not WAL segments
-    my $backup_history_re = qr/^[0-9A-F]{24}\.[0-9A-F]{8}\.backup$suffix$/;
+    my $compression_re    = qr/[.](?:gz|lz4|zst|xz|bz2)/x;
+    my $backup_history_re = qr/^[0-9A-F]{24}[.][0-9A-F]{8}[.]backup(?:$compression_re)?$/x;
     my $start_tl          = substr( $min_wal, 0, 8 );
     my $end_tl            = substr( $max_wal, 0, 8 );
-    my $history_re_full   = qr/$end_tl.history$/;
+    my $history_re_full   = qr/$end_tl[.]history$/x;
 
     # In the order of the repository keys: a segment found in several repositories is taken from the first one
     foreach my $repo_key ( sort { $a <=> $b } keys %{$archives_dir} ) {
@@ -1125,9 +1141,9 @@ sub get_archived_wal_list {
             my @split_tab = split( '/', $key );
             my $filename  = $split_tab[-1];
 
-            next if $filename =~ /$backup_history_re/;
+            next if $filename =~ $backup_history_re;
 
-            if ( $filename =~ /$filename_re_full/ ) {
+            if ( $filename =~ $filename_re_full ) {
 
                 # Get stats of the archived WALs
                 if ( $args{'ignore-archived-after'} or $args{'ignore-archived-before'} ) {
@@ -1173,24 +1189,25 @@ sub get_archived_wal_list {
                     ];
                 }
 
-            } elsif ( $filename =~ /$history_re_full/ && $start_tl ne $end_tl ) {
+            } elsif ( $filename =~ $history_re_full && $start_tl ne $end_tl ) {
 
                 # Look for the last history file if needed
                 dprint( "history file to open : " . $archives_dir->{$repo_key} . "/$key\n" );
 
                 my $history_content = pgbackrest_get( $archives_dir->{$repo_key}, $filename, $repo_key );
-                my @history_lines   = split /\n/, $history_content;
+                my @history_lines   = split /\n/x, $history_content;
                 my @parent_timelines;
                 foreach my $line (@history_lines) {
 
-                    my $line_re = qr/^\s*(\d+)\t([0-9A-F]+)\/([0-9A-F]+)\t.*$/;
-                    $line =~ /$line_re/ || next;
+                    # A parent timeline and the position where it ended: 1<tab>0/5000060<tab>reason
+                    my ( $parent, $log, $offset ) = $line =~ m{^\s*(\d+)\t([0-9A-F]+)/([0-9A-F]+)\t}x or next;
 
                     # The segment number depends on the WAL segment size
                     my $boundary_wal
-                        = sprintf( "%08X%08s%08X", $1, $2, int( hex($3) / get_size( $args{'wal-segsize'} ) ) );
-                    $timeline_end{ $1 + 0 }{'boundary'} = $boundary_wal;
-                    push @parent_timelines, $1 + 0;
+                        = sprintf( "%08X%08s%08X", $parent, $log,
+                        int( hex($offset) / get_size( $args{'wal-segsize'} ) ) );
+                    $timeline_end{ $parent + 0 }{'boundary'} = $boundary_wal;
+                    push @parent_timelines, $parent + 0;
 
                     # DEBUG print all boundaries
                     if ( $args{'list-boundaries'} ) {
@@ -1250,8 +1267,6 @@ sub generate_needed_wal_archives_list {
     my $timeline     = hex($start_tl);
     my $wal          = hex( substr( $min_wal, 8,  8 ) );
     my $seg          = hex( substr( $min_wal, 16, 8 ) );
-    my $args_ref     = shift;
-    my %args         = %{$args_ref};
 
     # Generate list
     my $curr = $min_wal;
@@ -1289,9 +1304,7 @@ sub generate_needed_wal_archives_list {
 }
 
 sub check_wal_archives {
-    my ($args_ref) = @_;
-    my $me         = $services{'archives'}{'label'};
-    my %args       = %{$args_ref};
+    my $me = $services{'archives'}{'label'};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1362,7 +1375,7 @@ sub check_wal_archives {
         # Get all the WAL archives and history files
         $start_time = time();
         dprint("Get all the WAL archives and history files...\n");
-        my ( $filelist_ref, $timeline_end_ref ) = get_archived_wal_list( $min_wal, $max_wal, \%args, \%archives_dir );
+        my ( $filelist_ref, $timeline_end_ref ) = get_archived_wal_list( $min_wal, $max_wal, \%archives_dir );
         my %filelist;
         %filelist = %{$filelist_ref} if $filelist_ref;
         my @filelist_simplified = sort( keys %filelist );
@@ -1452,7 +1465,7 @@ sub check_wal_archives {
         dprint("Get all the needed WAL archives...\n");
         $start_time = time();
         my @needed_wal_archives_list
-            = generate_needed_wal_archives_list( $min_wal, $max_wal, \%timeline_end, $seg_per_wal, \%args );
+            = generate_needed_wal_archives_list( $min_wal, $max_wal, \%timeline_end, $seg_per_wal );
         dprint( "!> Get all the needed WAL archives took " . ( time() - $start_time ) . "s\n" );
 
         # Print human_only_longmsg
@@ -1515,8 +1528,9 @@ sub check_wal_archives {
 
             foreach my $needed_wal (
                 generate_needed_wal_archives_list(
-                    $line->{'archive'}->{'start'}, $line->{'archive'}->{'stop'}, \%timeline_end,
-                    $seg_per_wal, \%args
+                    $line->{'archive'}->{'start'},
+                    $line->{'archive'}->{'stop'},
+                    \%timeline_end, $seg_per_wal
                 )
                 )
             {
@@ -1597,9 +1611,7 @@ You must provide the expected version using C<--target-version>.
 =cut
 
 sub check_check_pgbackrest_version {
-    my ($args_ref) = @_;
-    my $me         = $services{'check_pgb_version'}{'label'};
-    my %args       = %{$args_ref};
+    my $me = $services{'check_pgb_version'}{'label'};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1613,7 +1625,7 @@ sub check_check_pgbackrest_version {
     usage(
         -message => "FATAL: given version does not look like a $PROGRAM version!",
         -exitval => 127
-    ) if ( defined $args{'target-version'} and $args{'target-version'} !~ m/^\d\.\d+(dev)?$/ );
+    ) if ( defined $args{'target-version'} and $args{'target-version'} !~ m/^\d[.]\d+(?:dev)?$/x );
 
     if ( defined $args{'target-version'} and $VERSION ne $args{'target-version'} ) {
         push @crit_msg, sprintf( "%s version should be %s", $PROGRAM, $args{'target-version'} );
@@ -1636,9 +1648,7 @@ You must provide the expected version using C<--target-version>.
 =cut
 
 sub check_pgbackrest_version {
-    my ($args_ref) = @_;
-    my $me         = $services{'pgbackrest_version'}{'label'};
-    my %args       = %{$args_ref};
+    my $me = $services{'pgbackrest_version'}{'label'};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1652,7 +1662,7 @@ sub check_pgbackrest_version {
     usage(
         -message => "FATAL: given version does not look like a pgBackRest version!",
         -exitval => 127
-    ) if ( defined $args{'target-version'} and $args{'target-version'} !~ m/^\d+\.\d+\.\d+(dev)?$/ );
+    ) if ( defined $args{'target-version'} and $args{'target-version'} !~ m/^\d+[.]\d+[.]\d+(?:dev)?$/x );
 
     my $pgbr_version = pgbackrest_version();
     if ( defined $args{'target-version'} and $pgbr_version ne $args{'target-version'} ) {
@@ -1761,21 +1771,20 @@ usage(
 ) unless is_wal_segsize( $args{'wal-segsize'} );
 
 # Output format
-for ( $args{'output'} ) {
-    if    (/^human$/)         { $output_fmt = \&human_output }
-    elsif (/^json$/)          { $output_fmt = \&json_output }
-    elsif (/^nagios$/)        { $output_fmt = \&nagios_output }
-    elsif (/^nagios_strict$/) { $output_fmt = \&nagios_strict_output }
-    elsif (/^prtg$/)          { $output_fmt = \&prtg_output }
-    else {
-        usage(
-            -message => "FATAL: unrecognized output format \"$_\" (see \"--output\")",
-            -exitval => 127
-        );
-    }
-}
+my %output_formats = (
+    'human'         => \&human_output,
+    'json'          => \&json_output,
+    'nagios'        => \&nagios_output,
+    'nagios_strict' => \&nagios_strict_output,
+    'prtg'          => \&prtg_output,
+);
+usage(
+    -message => "FATAL: unrecognized output format \"$args{'output'}\" (see \"--output\")",
+    -exitval => 127
+) unless $output_formats{ $args{'output'} };
+$output_fmt = $output_formats{ $args{'output'} };
 
-exit $services{ $args{'service'} }{'sub'}->( \%args );
+exit $services{ $args{'service'} }{'sub'}->();
 
 __END__
 
