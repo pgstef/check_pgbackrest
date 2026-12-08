@@ -17,6 +17,35 @@ several times faster when JSON::XS is installed too:
 
 -----
 
+## Monitoring user
+
+The pgBackRest commands have to be run by the user running pgBackRest: usually
+`postgres` on a database host and `pgbackrest` on a repository host. When the
+plugin is executed by another user, like the one of the monitoring system, use
+its `--prefix` option to run them through `sudo`:
+
+```
+check_pgbackrest --stanza=my_stanza --service=retention --prefix="sudo -u postgres"
+```
+
+That user only needs to be allowed to run pgBackRest. For a monitoring user
+called `nagios`, create `/etc/sudoers.d/check_pgbackrest` with `visudo -f`:
+
+```
+nagios ALL=(postgres) NOPASSWD: /usr/bin/pgbackrest
+```
+
+- The path is the one given by `command -v pgbackrest`. When the `--command`
+option of the plugin is used, give it the same path.
+- Replace `postgres` by `pgbackrest` on a repository host.
+- With this rule, `sudo -iu postgres` asks for a password: `-i` starts a shell,
+which the rule does not allow. Use `sudo -u postgres`.
+- The rule allows every pgBackRest command to be run as `postgres`, not only
+the ones the plugin needs (`info`, `repo-ls`, `repo-get` and `version`). Do not
+use `NOPASSWD: ALL`, which would allow any command.
+
+-----
+
 ## PGDG packages
 
 ### RPM

@@ -135,7 +135,8 @@ pgBackRest configuration file.
 
 Some prefix command to execute the pgBackRest commands, when the plugin is
 executed by another user than the one running pgBackRest, like the monitoring
-user (eg: "sudo -iu postgres").
+user (eg: "sudo -u postgres"). The install notes give the C<sudo> rule it
+needs.
 
 The prefix and the pgBackRest executable are used as they are given to build
 the commands. The other values (stanza, configuration file, repository, and
