@@ -58,6 +58,11 @@ C<nagios_strict> and C<prtg>.
 The C<nagios_strict> output format will filter out unsupported types of values
 from the performance data.
 
+Durations are given in seconds and sizes in bytes in the C<nagios>,
+C<nagios_strict> and C<prtg> output formats. The C<human> and C<json> ones use
+larger units (eg. C<1h30m>, C<22.8MB>, the factor between size units being
+1024).
+
 =item B<-C>, B<--command> FILE
 
 pgBackRest executable file (default: "pgbackrest").
@@ -131,6 +136,20 @@ The following units are accepted (not case sensitive): s (second), m
 (minute), h (hour), d (day). You can use more than one unit per 
 given value.
 
+The performance data tell how long the latest backup took
+(C<latest_bck_duration>), the size of the database it saved
+(C<latest_bck_db_size>), the size of what it had to copy (C<latest_bck_size>)
+and the space it uses in the repository (C<latest_bck_repo_size>), as well as
+the space used by all the backups (C<backups_repo_size>). Without the
+C<--repo> argument, the backups of all the repositories are added up.
+
+While a backup is running, the message of an C<OK> result ends with
+C<backup in progress> and the percentage already copied, which is also given
+as performance data (C<backup_progress>). It never changes the status of the
+service. The message is C<backup or expire in progress> when pgBackRest gives
+no progress: a backup which is starting and the C<expire> command hold the
+same lock.
+
 Arguments are not mandatory to only show some information.
 
 =item B<archives>
@@ -161,6 +180,10 @@ The following units are accepted as interval (not case sensitive):
 s (second), m (minute), h (hour), d (day). You can use more than 
 one unit per given value. If not set, the last unit is in seconds. 
 Eg. "1h 55m 6" = "1h55m6s".
+
+The performance data give the number of WAL archives found
+(C<num_unique_archives>) and the space they use in the repository
+(C<archives_size>). An archive found in several repositories counts once.
 
 All the missing archives are only shown in the C<--debug> mode.
 

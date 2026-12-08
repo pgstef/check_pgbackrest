@@ -103,6 +103,21 @@ Changelog
   The order changed from one run to the next: so did the repository where a
   WAL archive found in several of them was taken, and with it the age of the
   latest archive.
+  - New performance data in the retention service: the duration of the latest
+  backup (`latest_bck_duration`), the size of the database it saved
+  (`latest_bck_db_size`), the size of what it had to copy (`latest_bck_size`)
+  and the space it uses in the repository (`latest_bck_repo_size`), as well as
+  the space used by all the backups (`backups_repo_size`).
+  - New performance data in the archives service: the space used in the
+  repository by the WAL archives found (`archives_size`).
+  - The retention service tells when a backup is running: the message of an
+  `OK` result ends with `backup in progress (42%)`, and the percentage already
+  copied is added to the performance data (`backup_progress`). The status of
+  the service is never changed by it. The message is `backup or expire in
+  progress` when pgBackRest gives no progress.
+  - Sizes are given in bytes in the `nagios`, `nagios_strict` and `prtg` output
+  formats (eg. `1536B`), and with larger units in the `human` and `json` ones
+  (eg. `1.5KB`), as durations already are.
 
 2024-07-05 v2.4:
 
