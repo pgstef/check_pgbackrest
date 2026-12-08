@@ -185,10 +185,8 @@ my %args = (
 );
 
 # Set name of the program without path*
-# The name is given for the whole life of the process: no "local" here, which
-# perlcritic asks for when a special variable is changed.
 my $orig_name = $0;
-$0 = $PROGRAM;    ## no critic (Variables::RequireLocalizedPunctuationVars)
+local $0 = $PROGRAM;
 
 # Print the usage, or the whole documentation, and exit: see Pod::Usage for
 # the options. The documentation is read from this script, which is not found
