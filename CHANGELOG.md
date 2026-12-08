@@ -33,7 +33,11 @@ Changelog
   status and the error message of pgBackRest, printed on the standard output
   in the chosen output format. The exit code used to be the one of a `WARNING`
   or an arbitrary one, with a message on the standard error only, such as the
-  misleading "pgBackRest output was not valid JSON" when run as root.
+  misleading "pgBackRest output was not valid JSON" when run as root: since
+  version 2.59.0, pgBackRest refuses to run as root unless its `allow-root`
+  option is set. The plugin has to be executed by the user running pgBackRest,
+  or by another one, like the monitoring user, with `--prefix` (eg.
+  `--prefix="sudo -u postgres"`).
   - The services also end with the `UNKNOWN` status, rather than with a
   message on the standard error and an arbitrary exit code, when pgBackRest is
   older than the oldest supported version, when the

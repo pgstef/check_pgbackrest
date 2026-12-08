@@ -12,6 +12,18 @@ check_pgbackrest - pgBackRest backup check plugin for Nagios
 
 check_pgbackrest is designed to monitor pgBackRest (2.55.0 and above) backups from Nagios.
 
+The plugin gets its information from pgBackRest commands (C<info>, C<repo-ls>,
+C<repo-get> and C<version>), which have to be run by the user running
+pgBackRest: usually C<postgres> on a database host and C<pgbackrest> on a
+repository host. Either the plugin is executed by that user, or it is executed
+by another one, like the monitoring user, and C<--prefix> tells how to run the
+commands as the pgBackRest user (eg: "sudo -u postgres").
+
+Since version 2.59.0, pgBackRest refuses to run the first three commands as
+root, unless its C<allow-root> option is set: without C<--prefix>, a plugin
+executed by root ends with the C<UNKNOWN> status and the error message of
+pgBackRest.
+
 A service ends with the C<UNKNOWN> status when it can't be completed: when a
 pgBackRest command fails (its error message is reported), when pgBackRest is
 older than the oldest supported version, when the
@@ -56,8 +68,9 @@ pgBackRest configuration file.
 
 =item B<-P>, B<--prefix> COMMAND
 
-Some prefix command to execute the pgBackRest info command 
-(eg: "sudo -iu postgres").
+Some prefix command to execute the pgBackRest commands, when the plugin is
+executed by another user than the one running pgBackRest, like the monitoring
+user (eg: "sudo -iu postgres").
 
 =item B<-l>, B<--list>
 
