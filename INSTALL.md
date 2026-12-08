@@ -1,19 +1,29 @@
 ## Manual installation
 
+check_pgbackrest is a single Perl script: copy it on a host where pgBackRest
+(2.55.0 and above) is configured for the stanza to monitor, and make it
+executable.
+
 To handle the json output format of the pgBackRest info command, you need to
 install the following module:
 
 - on RedHat-like: `perl-JSON`
-- on Debian-like: `libjson-perl` 
+- on Debian-like: `libjson-perl`
 
 It is the only module needed which does not come with Perl.
+
+### JSON::XS
 
 With a lot of archived WAL segments, the archives service spends most of its
 time decoding the list of the files of the repository. The JSON module does it
 several times faster when JSON::XS is installed too:
 
 - on RedHat-like: `perl-JSON-XS` (CRB repository)
-- on Debian-like: `libjson-xs-perl`
+- on Debian-like: `libjson-xs-perl`, which is installed together with
+`libjson-perl` unless the recommended packages are left out
+
+It is optional: the results of the plugin are the same without it. This also
+applies to the PGDG packages below, which do not require it.
 
 -----
 
@@ -50,21 +60,25 @@ use `NOPASSWD: ALL`, which would allow any command.
 
 ### RPM
 
-To install check_pgbackrest using the PGDG repositories:
+To install check_pgbackrest using the
+[PGDG yum repository](https://yum.postgresql.org):
 
 ```
-yum install -y epel-release
-yum install -y nagios-plugins-pgbackrest
+dnf install -y epel-release
+dnf install -y nagios-plugins-pgbackrest
 ```
 
-The rpm will also require nagios-plugins to be installed and put the 
-`check_pgbackrest` script there. 
-That's why the epel-release package is needed too.
+The rpm requires the `nagios-plugins` package, which comes from EPEL: that's
+why the epel-release package is needed too. The script is installed with the
+other Nagios plugins, in `/usr/lib64/nagios/plugins/check_pgbackrest`.
 
 ### DEB
 
-To install check_pgbackrest using the PGDG repositories (located in `/usr/bin`):
+To install check_pgbackrest using the
+[PGDG apt repository](https://apt.postgresql.org):
 
 ```
 apt-get -y install check-pgbackrest
 ```
+
+The script is installed in `/usr/bin/check_pgbackrest`.
