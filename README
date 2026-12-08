@@ -57,6 +57,18 @@ DESCRIPTION
         ones use larger units (eg. "1h30m", "22.8MB", the factor between
         size units being 1024).
 
+        The "prtg" output format is the XML read by the "EXE/Script
+        Advanced" and "SSH Script Advanced" sensors of PRTG. The status of
+        the service is the value of the "status" channel (0 for OK, 1 for
+        WARNING, 2 for CRITICAL and 3 for UNKNOWN), which comes with limits:
+        the sensor is in the Warning status above 0, and in the Down status
+        above 1. PRTG reads these limits when it creates the channel, and
+        they can be changed in its settings afterwards. Each number of the
+        performance data is a channel, and the other values are added to the
+        message of the sensor. PRTG clips a message at a "#" and does not
+        take more than 2000 characters: a "#" is replaced by a space, and a
+        longer message is cut.
+
     -C, --command FILE
         pgBackRest executable file (default: "pgbackrest").
 

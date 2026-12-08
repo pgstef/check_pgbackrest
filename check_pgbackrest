@@ -124,6 +124,17 @@ C<nagios_strict> and C<prtg> output formats. The C<human> and C<json> ones use
 larger units (eg. C<1h30m>, C<22.8MB>, the factor between size units being
 1024).
 
+The C<prtg> output format is the XML read by the C<EXE/Script Advanced> and
+C<SSH Script Advanced> sensors of PRTG. The status of the service is the value
+of the C<status> channel (0 for OK, 1 for WARNING, 2 for CRITICAL and 3 for
+UNKNOWN), which comes with limits: the sensor is in the Warning status above
+0, and in the Down status above 1. PRTG reads these limits when it creates the
+channel, and they can be changed in its settings afterwards. Each number of
+the performance data is a channel, and the other values are added to the
+message of the sensor. PRTG clips a message at a C<#> and does not take more
+than 2000 characters: a C<#> is replaced by a space, and a longer message is
+cut.
+
 =item B<-C>, B<--command> FILE
 
 pgBackRest executable file (default: "pgbackrest").
@@ -325,6 +336,29 @@ sub xml_text {
     return $text;
 }
 
+# PRTG does not take a message longer than this number of characters
+my $PRTG_TEXT_MAX_LENGTH = 2000;
+
+# Message of the PRTG output, made of the parts given. PRTG clips a message at
+# a number sign, which is replaced by a space, and a message which is too long
+# is cut: its length is the one of the XML text, so that it fits however PRTG
+# counts the escaped characters, and the cut does not leave a part of one.
+sub prtg_text {
+    my @parts = @_;
+    my $text  = join( ' - ', @parts );
+
+    $text =~ s/[#]/ /gx;
+    $text = xml_text($text);
+
+    if ( length($text) > $PRTG_TEXT_MAX_LENGTH ) {
+        $text = substr( $text, 0, $PRTG_TEXT_MAX_LENGTH - 3 );
+        $text =~ s/&[^;]*\z//x;
+        $text .= "...";
+    }
+
+    return $text;
+}
+
 sub human_output {
     my ( $rc, $service, $msg_ref, $longmsg_ref, $human_only_longmsg_ref ) = @_;
     my $ret = sprintf "%-15s: %s\n", 'Service', $service;
@@ -400,10 +434,10 @@ sub prtg_output {
     }
 
     # Generate TEXT message
-    my $text = "$service $STATUS[$rc] - " . xml_text( join( ', ', @{$msg_ref} ) );
-    $text .= " - " . xml_text( join( ', ', @textmsg ) ) if @textmsg;
+    my @text = ( "$service $STATUS[$rc]", join( ', ', @{$msg_ref} ) );
+    push @text, join( ', ', @textmsg ) if @textmsg;
 
-    print "<prtg>$results<text>$text</text></prtg>";
+    print "<prtg>$results<text>" . prtg_text(@text) . "</text></prtg>";
     return $rc;
 }
 

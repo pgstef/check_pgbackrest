@@ -122,6 +122,10 @@ Changelog
   (`--no-online`): such a backup has no WAL position, which raised a false
   "wrong sequence, 1 missing file(s)" alert and Perl warnings. Offline backups
   are now left out of the WAL archives check.
+  - Follow the rules of PRTG for the message of the `prtg` output format: a
+  `#`, where PRTG clips a message, is replaced by a space, and a message longer
+  than the 2000 characters PRTG takes is cut. The documentation now describes
+  this output format.
 
 2024-07-05 v2.4:
 
