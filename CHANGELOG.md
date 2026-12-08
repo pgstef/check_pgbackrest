@@ -99,6 +99,10 @@ Changelog
   - The `--debug` messages are now printed on the standard error. They were
   mixed with the result of the service on the standard output, which was not
   valid JSON or XML anymore with `--output=json` or `--output=prtg`.
+  - Read the repositories in the order of their keys in the archives service.
+  The order changed from one run to the next: so did the repository where a
+  WAL archive found in several of them was taken, and with it the age of the
+  latest archive.
 
 2024-07-05 v2.4:
 

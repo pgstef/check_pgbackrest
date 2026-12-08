@@ -1010,7 +1010,8 @@ sub get_archived_wal_list {
     my $end_tl   = substr($max_wal, 0, 8);
     my $history_re_full = qr/$end_tl.history$/;
 
-    foreach my $repo_key (keys %{$archives_dir}) {
+    # In the order of the repository keys: a segment found in several repositories is taken from the first one
+    foreach my $repo_key (sort { $a <=> $b } keys %{$archives_dir}) {
         dprint("repo$repo_key, archives_dir: ".$archives_dir->{$repo_key}."\n");
         my $list = pgbackrest_ls($archives_dir->{$repo_key}, $repo_key, 1);
 
