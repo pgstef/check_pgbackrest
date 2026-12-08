@@ -85,6 +85,9 @@ Changelog
   pgBackRest.
   - Check that the `--max-archives-check-number` value is a number: anything
   else gave a Perl warning and a wrong "limit exceeded" answer.
+  - Remove the Perl modules which were loaded without being used: JSON is the
+  only module needed which does not come with Perl, and Data::Dumper is not
+  required anymore. The directory of the plugin is no longer added to `PATH`.
   - Fix `--help` where `perldoc` is not installed, eg. on Debian and Ubuntu
   without the `perl-doc` package: the source code of the plugin was printed
   instead of its documentation. The plugin doesn't call `perldoc` anymore.

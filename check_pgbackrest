@@ -45,15 +45,8 @@ terminated by a signal.
 use vars qw($VERSION $PROGRAM $PGBR_SUPPORT $INIT_TIME);
 use strict;
 use warnings;
-use POSIX;
-use Data::Dumper;
-use File::Basename;
-use File::Spec;
-use File::Find;
 use Getopt::Long qw(:config bundling no_ignore_case_always);
 use Pod::Usage;
-use Config;
-use FindBin;
 
 # Display error message if some specific modules are not loaded
 BEGIN {
@@ -69,12 +62,6 @@ BEGIN {
     }
     die "@missingDBs module(s) not loaded.\n" if @missingDBs;
 }
-
-# Messing with PATH so pod2usage always finds this script
-my @path = split /$Config{'path_sep'}/ => $ENV{'PATH'};
-push @path => $FindBin::Bin;
-$ENV{'PATH'} = join $Config{'path_sep'} => @path;
-undef @path;
 
 # Reference to the output sub
 my $output_fmt;
@@ -186,6 +173,13 @@ my %args = (
 # Set name of the program without path*
 my $orig_name = $0;
 $0 = $PROGRAM;
+
+# Print the usage, or the whole documentation, and exit: see Pod::Usage for
+# the options. The documentation is read from this script, which is not found
+# with the name given to the program above.
+sub usage {
+    pod2usage( -input => $orig_name, @_ );
+}
 
 # Stop on kill -1, -2, -3 or -15
 $SIG{'HUP'} = $SIG{'INT'} = $SIG{'QUIT'} = $SIG{'TERM'} = \&terminate;
@@ -1433,12 +1427,12 @@ sub check_check_pgbackrest_version {
     my @crit_msg;
     my @longmsg;
 
-    pod2usage(
+    usage(
         -message => 'FATAL: you must provide --target-version.',
         -exitval => 127
     ) if not defined $args{'target-version'};
 
-    pod2usage(
+    usage(
         -message => "FATAL: given version does not look like a $PROGRAM version!",
         -exitval => 127
     ) if ( defined $args{'target-version'} and $args{'target-version'} !~ m/^\d\.\d+(dev)?$/ );
@@ -1471,12 +1465,12 @@ sub check_pgbackrest_version {
     my @crit_msg;
     my @longmsg;
 
-    pod2usage(
+    usage(
         -message => 'FATAL: you must provide --target-version.',
         -exitval => 127
     ) if not defined $args{'target-version'};
 
-    pod2usage(
+    usage(
         -message => "FATAL: given version does not look like a pgBackRest version!",
         -exitval => 127
     ) if ( defined $args{'target-version'} and $args{'target-version'} !~ m/^\d+\.\d+\.\d+(dev)?$/ );
@@ -1530,22 +1524,22 @@ GetOptions(
         'target-version=s',
         'version|V!',
         'wal-segsize=s'
-) or pod2usage( -exitval => 127 );
+) or usage( -exitval => 127 );
 
 list_services() if $args{'list'};
 version()       if $args{'version'};
-pod2usage( -verbose => 2, -noperldoc => 1 ) if $args{'help'};
-pod2usage( -verbose => 1 ) unless defined $args{'service'};
+usage( -verbose => 2, -noperldoc => 1 ) if $args{'help'};
+usage( -verbose => 1 ) unless defined $args{'service'};
 
 # Check that the given service exists.
-pod2usage(
+usage(
     -message => "FATAL: service $args{'service'} does not exist.\n"
         . "    Use --list to show the available services.",
     -exitval => 127
 ) unless exists $services{ $args{'service'} };
 
 # The stanza name must be given if a service is specified and 'stanza-arg' is required
-pod2usage(
+usage(
     -message => "FATAL: you must specify a stanza name.\n"
         . "    See -S or --stanza command line option.",
     -exitval => 127
@@ -1554,7 +1548,7 @@ pod2usage(
 # Check "retention" specific args
 my @specific_args = ('retention-age', 'retention-age-to-full', 'retention-age-to-oldest', 'retention-diff', 'retention-full', 'retention-incr');
 foreach( @specific_args ){
-    pod2usage(
+    usage(
         -message => "FATAL: \"$_\" is only allowed with \"retention\" service.",
         -exitval => 127
     ) if ( $args{$_} and $args{'service'} ne 'retention' );
@@ -1563,7 +1557,7 @@ foreach( @specific_args ){
 # Check "archives" specific args
 @specific_args = ('extended-check', 'ignore-archived-after', 'ignore-archived-before', 'latest-archive-age-alert', 'max-archives-check-number');
 foreach( @specific_args ){
-    pod2usage(
+    usage(
         -message => "FATAL: \"$_\" is only allowed with \"archives\" service.",
         -exitval => 127
     ) if ( $args{$_} and $args{'service'} ne 'archives' );
@@ -1572,20 +1566,20 @@ foreach( @specific_args ){
 # Check "archives" debug specific args
 @specific_args = ('list-archives', 'list-boundaries');
 foreach( @specific_args ){
-    pod2usage(
+    usage(
         -message => "FATAL: \"$_\" is only allowed with \"archives\" service and \"debug\" option.",
         -exitval => 127
     ) if ( $args{$_} and ( $args{'service'} ne 'archives' or ! $args{'debug'} ));
 }
 
 # Check "check_pgb_version" and "pgbackrest_version" specific arg --target-version
-pod2usage(
+usage(
     -message => 'FATAL: "target-version" is only allowed with "check_pgb_version" and "pgbackrest_version" service.',
     -exitval => 127
 ) if ( $args{'target-version'} and ( $args{'service'} ne 'check_pgb_version' and $args{'service'} ne 'pgbackrest_version'));
 
 # Check the WAL segment size
-pod2usage(
+usage(
     -message => 'FATAL: "wal-segsize" must be a power of two between 1MB and 1GB.',
     -exitval => 127
 ) unless is_wal_segsize($args{'wal-segsize'});
@@ -1598,7 +1592,7 @@ for ( $args{'output'} ) {
     elsif ( /^nagios_strict$/ ) { $output_fmt = \&nagios_strict_output  }
     elsif ( /^prtg$/          ) { $output_fmt = \&prtg_output           }
     else {
-        pod2usage(
+        usage(
             -message => "FATAL: unrecognized output format \"$_\" (see \"--output\")",
             -exitval => 127
         );

@@ -6,10 +6,14 @@ install the following module:
 - on RedHat-like: `perl-JSON`
 - on Debian-like: `libjson-perl` 
 
-The Data::Dump perl module is also needed:
+It is the only module needed which does not come with Perl.
 
-- On RedHat-like: `perl-Data-Dumper`
-- On Debian-like: `libdata-dump-perl`
+With a lot of archived WAL segments, the archives service spends most of its
+time decoding the list of the files of the repository. The JSON module does it
+several times faster when JSON::XS is installed too:
+
+- on RedHat-like: `perl-JSON-XS` (CRB repository)
+- on Debian-like: `libjson-xs-perl`
 
 -----
 
