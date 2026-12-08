@@ -1,0 +1,6 @@
+# Checks of check_pgbackrest by perlcritic, as the continuous integration runs them:
+#   perlcritic check_pgbackrest
+# A line a check does not apply to ends with "## no critic (policy)", and the comment above it gives the reason.
+# Severity 3 ("harsh") and above: bugs, risky constructs and complexity. The levels below are about style.
+severity = 3
+verbose = %f:%l:%c: %m, near '%r' (%p, severity %s)\n
