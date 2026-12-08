@@ -896,6 +896,9 @@ sub check_retention {
         foreach my $repo (@{$backups_info->{'repo'}}) {
             push @crit_msg, "repo".$repo->{'key'}.": ".$repo->{'status'}->{'message'} if $repo->{'status'}->{'code'} > 0;
         }
+
+        # The stanza can be in error while each repository is ok on its own (eg. database mismatch across repos)
+        push @crit_msg, $backups_info->{'status'}->{'message'} unless @crit_msg;
     }
 
     return critical($me, \@crit_msg, \@longmsg) if @crit_msg;
@@ -1381,6 +1384,9 @@ sub check_wal_archives {
         foreach my $repo (@{$backups_info->{'repo'}}) {
             push @crit_msg, "repo".$repo->{'key'}.": ".$repo->{'status'}->{'message'} if $repo->{'status'}->{'code'} > 0;
         }
+
+        # The stanza can be in error while each repository is ok on its own (eg. database mismatch across repos)
+        push @crit_msg, $backups_info->{'status'}->{'message'} unless @crit_msg;
     }
 
     return critical($me, \@crit_msg, \@longmsg, \@human_only_longmsg) if @crit_msg;

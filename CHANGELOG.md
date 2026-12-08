@@ -73,6 +73,11 @@ Changelog
   - Follow the ancestors of the latest timeline as listed in its history file,
   rather than expecting timeline ids to follow each other: a timeline 4 coming
   from timeline 2 raised a false "00000003 boundary WAL not determined" alert.
+  - Fix the retention and archives services, which were `OK` when the current
+  database was not the same in every repository, eg. when `stanza-upgrade` did
+  not reach one of them: pgBackRest then reports the stanza in error
+  ("database mismatch across repos") and each repository as ok. The error of
+  the stanza is now reported as `CRITICAL` when no repository is in error.
   - Fix `--help` where `perldoc` is not installed, eg. on Debian and Ubuntu
   without the `perl-doc` package: the source code of the plugin was printed
   instead of its documentation. The plugin doesn't call `perldoc` anymore.
