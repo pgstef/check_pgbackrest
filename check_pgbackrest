@@ -132,6 +132,12 @@ Some prefix command to execute the pgBackRest commands, when the plugin is
 executed by another user than the one running pgBackRest, like the monitoring
 user (eg: "sudo -iu postgres").
 
+The prefix and the pgBackRest executable are used as they are given to build
+the commands. The other values (stanza, configuration file, repository, and
+the names of the files found in a repository) are passed to pgBackRest as they
+are, whatever characters they hold: they are quoted when a shell runs the
+command.
+
 =item B<-l>, B<--list>
 
 List available services.
@@ -528,6 +534,21 @@ sub is_wal_segsize {
 #   2026-01-01 12:00:00.000 P00  ERROR: [031]: the 'info' command must not...
 my $pgbackrest_log_re = qr/^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} )?(?:P\d+\s+)?(ASSERT|ERROR|WARN|INFO|DETAIL|DEBUG|TRACE): /;
 
+# Quote a value for the shell which may run the pgBackRest command, so that
+# pgBackRest gets it as it is: the stanza name, the configuration file and the
+# repository given to the plugin, and the names of the files found in a
+# repository. A value made of characters which mean nothing to a shell is left
+# as it is.
+sub shell_quote {
+    my ($value) = @_;
+
+    return $value if $value =~ m{\A[A-Za-z0-9_./:=@%+,-]+\z};
+
+    $value =~ s/'/'\\''/g;
+
+    return "'$value'";
+}
+
 # Run a pgBackRest command and return what it printed, without the log
 # messages pgBackRest may add, and the indented lines which follow them
 # (eg. HINT).
@@ -594,15 +615,15 @@ sub pgbackrest_json {
 
 sub pgbackrest_info {
     my $infocmd = $args{'command'}." info";
-    $infocmd .= " --stanza=".$args{'stanza'};
+    $infocmd .= " ".shell_quote("--stanza=".$args{'stanza'});
     $infocmd .= " --output=json --log-level-console=error";
 
     if(defined $args{'config'}) {
-        $infocmd .= " --config=".$args{'config'};
+        $infocmd .= " ".shell_quote("--config=".$args{'config'});
     }
 
     if(defined $args{'repo'}) {
-        $infocmd .= " --repo=".$args{'repo'};
+        $infocmd .= " ".shell_quote("--repo=".$args{'repo'});
     }
 
     if(defined $args{'prefix'}) {
@@ -627,13 +648,13 @@ sub pgbackrest_get {
     check_pgbackrest_support();
 
     my $getcmd = $args{'command'}." repo-get";
-    $getcmd .= " --stanza=".$args{'stanza'};
-    $getcmd .= " ".$directory."/".$filename;
+    $getcmd .= " ".shell_quote("--stanza=".$args{'stanza'});
+    $getcmd .= " ".shell_quote($directory."/".$filename);
     $getcmd .= " --log-level-console=error";
-    $getcmd .= " --repo=".$repo_key;
+    $getcmd .= " ".shell_quote("--repo=".$repo_key);
 
     if(defined $args{'config'}) {
-        $getcmd .= " --config=".$args{'config'};
+        $getcmd .= " ".shell_quote("--config=".$args{'config'});
     }
 
     if(defined $args{'prefix'}) {
@@ -652,17 +673,17 @@ sub pgbackrest_ls {
     check_pgbackrest_support();
 
     my $lscmd = $args{'command'}." repo-ls";
-    $lscmd .= " --stanza=".$args{'stanza'};
-    $lscmd .= " ".$directory;
+    $lscmd .= " ".shell_quote("--stanza=".$args{'stanza'});
+    $lscmd .= " ".shell_quote($directory);
     $lscmd .= " --output=json --log-level-console=error";
-    $lscmd .= " --repo=".$repo_key;
+    $lscmd .= " ".shell_quote("--repo=".$repo_key);
 
     if($recurse) {
         $lscmd .= " --recurse";
     }    
 
     if(defined $args{'config'}) {
-        $lscmd .= " --config=".$args{'config'};
+        $lscmd .= " ".shell_quote("--config=".$args{'config'});
     }
 
     if(defined $args{'prefix'}) {

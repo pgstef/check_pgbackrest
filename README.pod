@@ -72,6 +72,12 @@ Some prefix command to execute the pgBackRest commands, when the plugin is
 executed by another user than the one running pgBackRest, like the monitoring
 user (eg: "sudo -iu postgres").
 
+The prefix and the pgBackRest executable are used as they are given to build
+the commands. The other values (stanza, configuration file, repository, and
+the names of the files found in a repository) are passed to pgBackRest as they
+are, whatever characters they hold: they are quoted when a shell runs the
+command.
+
 =item B<-l>, B<--list>
 
 List available services.

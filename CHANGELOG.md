@@ -85,6 +85,11 @@ Changelog
   pgBackRest.
   - Check that the `--max-archives-check-number` value is a number: anything
   else gave a Perl warning and a wrong "limit exceeded" answer.
+  - Quote the values used in the pgBackRest commands: the stanza name, the
+  configuration file and the repository given to the plugin, and the names of
+  the files found in a repository. With characters meaning something to a
+  shell, a part of such a value could be run as a command. The `--prefix` and
+  `--command` values are still used as they are given.
   - Remove the Perl modules which were loaded without being used: JSON is the
   only module needed which does not come with Perl, and Data::Dumper is not
   required anymore. The directory of the plugin is no longer added to `PATH`.
