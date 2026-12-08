@@ -111,7 +111,7 @@ Descriptions and parameters of available services.
 
 =item B<retention>
 
-Fail when the number of full backups is less than the 
+Fail when the number of full backups is less than the
 C<--retention-full> argument.
 
 Fail when the number of differential backups is less than the
@@ -120,10 +120,10 @@ C<--retention-diff> argument.
 Fail when the number of incremental backups is less than the
 C<--retention-incr> argument.
 
-Fail when the newest backup is older than the C<--retention-age> 
+Fail when the newest backup is older than the C<--retention-age>
 argument.
 
-Fail when the newest full backup is older than the 
+Fail when the newest full backup is older than the
 C<--retention-age-to-full> argument.
 
 Fail when the oldest backup is newer than the
@@ -133,8 +133,8 @@ Fail when a repository holds no backup of the current database, for example
 after a successful C<stanza-upgrade> and before the next backup: the backups
 of the previous database can't be used to restore the current one.
 
-The following units are accepted (not case sensitive): s (second), m 
-(minute), h (hour), d (day). You can use more than one unit per 
+The following units are accepted (not case sensitive): s (second), m
+(minute), h (hour), d (day). You can use more than one unit per
 given value.
 
 The performance data tell how long the latest backup took
@@ -157,7 +157,7 @@ Arguments are not mandatory to only show some information.
 
 =item B<archives>
 
-Check if all archived WALs exist between the oldest and the latest 
+Check if all archived WALs exist between the oldest and the latest
 WAL needed for the recovery.
 
 Use the C<--wal-segsize> argument to set the WAL segment size (default:
@@ -168,20 +168,20 @@ The following units are accepted (not case sensitive):
 b (Byte), k (KB), m (MB) or g (GB). The factor between units is 1024 bytes.
 Eg. C<1g = 1G = 1024*1024*1024.>
 
-Use the C<--ignore-archived-before> argument to ignore the archived 
+Use the C<--ignore-archived-before> argument to ignore the archived
 WALs generated before the provided interval. Used to only check the
 latest archives.
 
-Use the C<--ignore-archived-after> argument to ignore the archived 
+Use the C<--ignore-archived-after> argument to ignore the archived
 WALs generated after the provided interval.
 
-The C<--latest-archive-age-alert> argument defines the max age of 
-the latest archived WAL as an interval before raising a critical 
+The C<--latest-archive-age-alert> argument defines the max age of
+the latest archived WAL as an interval before raising a critical
 alert.
 
 The following units are accepted as interval (not case sensitive):
-s (second), m (minute), h (hour), d (day). You can use more than 
-one unit per given value. If not set, the last unit is in seconds. 
+s (second), m (minute), h (hour), d (day). You can use more than
+one unit per given value. If not set, the last unit is in seconds.
 Eg. "1h 55m 6" = "1h55m6s".
 
 The performance data give the number of WAL archives found
@@ -196,11 +196,11 @@ archived WAL segments.
 Use C<--list-boundaries> in addition with C<--debug> to print the list of all the
 boundary WAL segments fetched from the history files.
 
-By default, all the archives older than the oldest backup start archive 
-or newer than the max_wal returned by the pgBackRest info command 
-are ignored. 
+By default, all the archives older than the oldest backup start archive
+or newer than the max_wal returned by the pgBackRest info command
+are ignored.
 
-Use the C<--extended-check> argument to force a full check of the found 
+Use the C<--extended-check> argument to force a full check of the found
 archives and raise warnings in case of inconsistencies.
 
 When WAL archives on different timelines are found, the history file of the
@@ -229,6 +229,8 @@ You must provide the expected version using C<--target-version>.
 Check if pgBackRest is running a given version.
 
 You must provide the expected version using C<--target-version>.
+
+=pod
 
 =back
 

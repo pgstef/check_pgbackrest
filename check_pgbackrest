@@ -56,36 +56,36 @@ BEGIN {
 my $output_fmt;
 
 our $VERSION = '2.5dev';
-my $PROGRAM = 'check_pgbackrest';
+my $PROGRAM      = 'check_pgbackrest';
 my $PGBR_SUPPORT = '2.55.0';
-my $INIT_TIME = time();
+my $INIT_TIME    = time();
 
 # Available services and descriptions.
 #-----------------------------------------------------------------------------
 
 my %services = (
     'retention' => {
-        'sub'  => \&check_retention,
-        'label' => 'BACKUPS_RETENTION',
-        'desc' => 'Check the retention policy.',
+        'sub'        => \&check_retention,
+        'label'      => 'BACKUPS_RETENTION',
+        'desc'       => 'Check the retention policy.',
         'stanza-arg' => 1
     },
     'archives' => {
-        'sub'  => \&check_wal_archives,
-        'label' => 'WAL_ARCHIVES',
-        'desc' => 'Check WAL archives.',
+        'sub'        => \&check_wal_archives,
+        'label'      => 'WAL_ARCHIVES',
+        'desc'       => 'Check WAL archives.',
         'stanza-arg' => 1
     },
     'check_pgb_version' => {
-        'sub'  => \&check_check_pgbackrest_version,
-        'label' => 'CHECK_PGBACKREST_VERSION',
-        'desc' => 'Check the version of this check_pgbackrest script.',
+        'sub'        => \&check_check_pgbackrest_version,
+        'label'      => 'CHECK_PGBACKREST_VERSION',
+        'desc'       => 'Check the version of this check_pgbackrest script.',
         'stanza-arg' => 0
     },
     'pgbackrest_version' => {
-        'sub'  => \&check_pgbackrest_version,
-        'label' => 'PGBACKREST_VERSION',
-        'desc' => 'Check the version of pgBackRest.',
+        'sub'        => \&check_pgbackrest_version,
+        'label'      => 'PGBACKREST_VERSION',
+        'desc'       => 'Check the version of pgBackRest.',
         'stanza-arg' => 0
     }
 );
@@ -166,9 +166,9 @@ Show this help page.
 =cut
 
 my %args = (
-    'command' => 'pgbackrest',
-    'output' => 'nagios',
-    'wal-segsize' => '16MB',
+    'command'                        => 'pgbackrest',
+    'output'                         => 'nagios',
+    'wal-segsize'                    => '16MB',
     'default-pgbackrest-config-file' => '/etc/pgbackrest.conf',
 );
 
@@ -195,13 +195,12 @@ sub terminate {
     # Too early to answer in the output format of a service
     die("SIG $signal caught.\n") unless $output_fmt;
 
-    exit unknown( $services{ $args{'service'} }{'label'}, [ "terminated by signal $signal" ] );
+    exit unknown( $services{ $args{'service'} }{'label'}, ["terminated by signal $signal"] );
 }
 
 # Print the version and exit
 sub version {
-    printf "%s version %s, Perl %vd\n",
-        $PROGRAM, $VERSION, $^V;
+    printf "%s version %s, Perl %vd\n", $PROGRAM, $VERSION, $^V;
 
     exit 0;
 }
@@ -223,9 +222,10 @@ sub list_services {
 
 # Define which @longmsg keys are durations, counts, sizes or percentages: the
 # other ones are not numbers.
-my @TimeKeys = ("latest_bck_age", "latest_bck_duration", "latest_full_age", "latest_archive_age", "oldest_bck_age");
-my @CountKeys = ("full", "diff", "incr", "num_unique_archives", "num_missing_archives");
-my @SizeKeys = ("latest_bck_db_size", "latest_bck_size", "latest_bck_repo_size", "backups_repo_size", "archives_size");
+my @TimeKeys  = ( "latest_bck_age", "latest_bck_duration", "latest_full_age", "latest_archive_age", "oldest_bck_age" );
+my @CountKeys = ( "full",           "diff",                "incr", "num_unique_archives", "num_missing_archives" );
+my @SizeKeys
+    = ( "latest_bck_db_size", "latest_bck_size", "latest_bck_repo_size", "backups_repo_size", "archives_size" );
 my @PercentKeys = ("backup_progress");
 
 sub dprint {
@@ -269,9 +269,9 @@ sub exit_unknown {
 
     $message =~ s/\s*\n\s*/ /g;
     $message =~ s/^\s+|\s+$//g;
-    $message = substr($message, 0, 500)."..." if length($message) > 500;
+    $message = substr( $message, 0, 500 ) . "..." if length($message) > 500;
 
-    exit unknown( $services{ $args{'service'} }{'label'}, [ $message ] );
+    exit unknown( $services{ $args{'service'} }{'label'}, [$message] );
 }
 
 # Messages as one line of text for the Nagios outputs, where a "|" starts the
@@ -305,14 +305,14 @@ sub human_output {
     my @longmsg            = $longmsg_ref            ? @{$longmsg_ref}            : ();
     my @human_only_longmsg = $human_only_longmsg_ref ? @{$human_only_longmsg_ref} : ();
 
-    $ret  = sprintf "%-15s: %s\n", 'Service', $service;
+    $ret = sprintf "%-15s: %s\n", 'Service', $service;
 
     $ret .= sprintf "%-15s: 0 (%s)\n", "Returns", "OK"       if $rc == 0;
     $ret .= sprintf "%-15s: 1 (%s)\n", "Returns", "WARNING"  if $rc == 1;
     $ret .= sprintf "%-15s: 2 (%s)\n", "Returns", "CRITICAL" if $rc == 2;
     $ret .= sprintf "%-15s: 3 (%s)\n", "Returns", "UNKNOWN"  if $rc == 3;
 
-    $ret .= sprintf "%-15s: %s\n", "Message", $_ foreach @msg;
+    $ret .= sprintf "%-15s: %s\n", "Message",      $_ foreach @msg;
     $ret .= sprintf "%-15s: %s\n", "Long message", $_ foreach @longmsg;
     $ret .= sprintf "%-15s: %s\n", "Long message", $_ foreach @human_only_longmsg;
 
@@ -326,14 +326,14 @@ sub json_output {
     my @longmsg            = $longmsg_ref            ? @{$longmsg_ref}            : ();
     my @human_only_longmsg = $human_only_longmsg_ref ? @{$human_only_longmsg_ref} : ();
 
-    my %json_hash = ('service' => $service);
-    my @rc_long = ("OK", "WARNING", "CRITICAL", "UNKNOWN");
-    $json_hash{'status'}{'code'} = $rc;
+    my %json_hash = ( 'service' => $service );
+    my @rc_long   = ( "OK", "WARNING", "CRITICAL", "UNKNOWN" );
+    $json_hash{'status'}{'code'}    = $rc;
     $json_hash{'status'}{'message'} = $rc_long[$rc];
-    $json_hash{'message'} = join( ', ', @msg ) if @msg;
+    $json_hash{'message'}           = join( ', ', @msg ) if @msg;
 
-    foreach my $msg_to_split (@longmsg, @human_only_longmsg) {
-        my ($key, $value) = split(/=/, $msg_to_split);
+    foreach my $msg_to_split ( @longmsg, @human_only_longmsg ) {
+        my ( $key, $value ) = split( /=/, $msg_to_split );
         $json_hash{'long_message'}{$key} = $value;
     }
 
@@ -352,8 +352,8 @@ sub nagios_output {
     $ret .= " CRITICAL" if $rc == 2;
     $ret .= " UNKNOWN"  if $rc == 3;
 
-    $ret .= " - ". nagios_text(@msg)     if @msg;
-    $ret .= " | ". join( ' ', @longmsg ) if @longmsg;
+    $ret .= " - " . nagios_text(@msg)     if @msg;
+    $ret .= " | " . join( ' ', @longmsg ) if @longmsg;
 
     print $ret;
     return $rc;
@@ -366,23 +366,23 @@ sub nagios_strict_output {
 
     # Generate TEXT message
     my $text;
-    $text .= $service . " OK"       if $rc == 0;
-    $text .= $service . " WARNING"  if $rc == 1;
-    $text .= $service . " CRITICAL" if $rc == 2;
-    $text .= $service . " UNKNOWN"  if $rc == 3;
-    $text .= " - ". nagios_text(@msg)  if @msg;
+    $text .= $service . " OK"          if $rc == 0;
+    $text .= $service . " WARNING"     if $rc == 1;
+    $text .= $service . " CRITICAL"    if $rc == 2;
+    $text .= $service . " UNKNOWN"     if $rc == 3;
+    $text .= " - " . nagios_text(@msg) if @msg;
 
     # Enforce Nagios strict specs, filter out some keys
     my @longmsg_strict;
     foreach my $msg_to_split (@longmsg) {
-        my ($key, $value) = split(/=/, $msg_to_split);
+        my ( $key, $value ) = split( /=/, $msg_to_split );
 
         if ( grep { $_ eq $key } @TimeKeys, @CountKeys, @SizeKeys, @PercentKeys ) {
             push @longmsg_strict, $msg_to_split;
         }
     }
 
-    $text .= " | ". join( ' ', @longmsg_strict ) if @longmsg_strict;
+    $text .= " | " . join( ' ', @longmsg_strict ) if @longmsg_strict;
     print $text;
     return $rc;
 }
@@ -395,20 +395,20 @@ sub prtg_output {
 
     # Generate TEXT message
     my $text = "<text>";
-    $text .= $service . " OK"       if $rc == 0;
-    $text .= $service . " WARNING"  if $rc == 1;
-    $text .= $service . " CRITICAL" if $rc == 2;
-    $text .= $service . " UNKNOWN"  if $rc == 3;
-    $text .= " - ". xml_text( join( ', ', @msg ) )  if @msg;
+    $text .= $service . " OK"                       if $rc == 0;
+    $text .= $service . " WARNING"                  if $rc == 1;
+    $text .= $service . " CRITICAL"                 if $rc == 2;
+    $text .= $service . " UNKNOWN"                  if $rc == 3;
+    $text .= " - " . xml_text( join( ', ', @msg ) ) if @msg;
 
     # Generate service status result
     my $results = "<result><channel>status</channel><value>$rc</value>";
     $results .= "<LimitMaxWarning>0</LimitMaxWarning>";
     $results .= "<LimitMaxError>1</LimitMaxError>";
     $results .= "<LimitMode>1</LimitMode></result>";
-    
+
     foreach my $msg_to_split (@longmsg) {
-        my ($key, $value) = split(/=/, $msg_to_split);
+        my ( $key, $value ) = split( /=/, $msg_to_split );
 
         if ( grep { $_ eq $key } @TimeKeys ) {
             chop($value);
@@ -426,14 +426,15 @@ sub prtg_output {
             $results .= "<result><channel>$key</channel><value>$value</value><Unit>Percent</Unit></result>";
 
         } else {
+
             # Add extra keys to the text message
             push @textmsg, $msg_to_split;
         }
     }
 
-    $text .= " - ". xml_text( join( ', ', @textmsg ) )  if @textmsg;
+    $text .= " - " . xml_text( join( ', ', @textmsg ) ) if @textmsg;
     $text .= "</text>";
-    print "<prtg>" . $results . $text. "</prtg>";
+    print "<prtg>" . $results . $text . "</prtg>";
     return $rc;
 }
 
@@ -442,9 +443,7 @@ sub prtg_output {
 
 sub is_time {
     my $str_time = lc( shift() );
-    return 1 if ( $str_time
-        =~ /^(\s*([0-9]\s*[smhd]?\s*))+$/
-    );
+    return 1 if ( $str_time =~ /^(\s*([0-9]\s*[smhd]?\s*))+$/ );
     return 0;
 }
 
@@ -480,7 +479,7 @@ sub to_interval {
 
     $interval .= "${val}s" if $val > 0;
 
-    return "${val}s" unless $interval; # Return a value if $val <= 0
+    return "${val}s" unless $interval;    # Return a value if $val <= 0
 
     # Weeks and days are followed by a space, which is not needed when nothing comes after
     $interval =~ s/\s+$//;
@@ -504,8 +503,7 @@ sub get_time {
     my $ts       = 0;
     my %seconds  = ( 's' => 1, 'm' => 60, 'h' => 3600, 'd' => 86400 );
 
-    die(      "Malformed interval: «$str_time»!\n"
-            . "Authorized unit are: dD, hH, mM, sS.\n" )
+    die( "Malformed interval: «$str_time»!\n" . "Authorized unit are: dD, hH, mM, sS.\n" )
         unless is_time($str_time);
 
     # No bad units should exist after this line!
@@ -525,8 +523,8 @@ sub get_time {
 # above 1, the factor between units being 1024 (eg. 512B, 4KB, 22.8MB).
 sub to_size {
     my ($size) = @_;
-    my @units = ( 'B', 'KB', 'MB', 'GB', 'TB', 'PB' );
-    my $unit  = 0;
+    my @units  = ( 'B', 'KB', 'MB', 'GB', 'TB', 'PB' );
+    my $unit   = 0;
 
     # Compared once rounded: 1048575 bytes are 1MB, not 1024KB
     while ( sprintf( "%.1f", $size ) >= 1024 and $unit < $#units ) {
@@ -538,7 +536,7 @@ sub to_size {
     $size = sprintf( "%.1f", $size );
     $size =~ s/\.0$//;
 
-    return $size.$units[$unit];
+    return $size . $units[$unit];
 }
 
 # Return a size for the output format: in bytes for the formats read by
@@ -579,7 +577,8 @@ sub is_wal_segsize {
 #   ERROR: [055]: unable to open missing file
 #   P00   WARN: configuration file contains invalid option 'foo'
 #   2026-01-01 12:00:00.000 P00  ERROR: [031]: the 'info' command must not...
-my $pgbackrest_log_re = qr/^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} )?(?:P\d+\s+)?(ASSERT|ERROR|WARN|INFO|DETAIL|DEBUG|TRACE): /;
+my $pgbackrest_log_re
+    = qr/^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} )?(?:P\d+\s+)?(ASSERT|ERROR|WARN|INFO|DETAIL|DEBUG|TRACE): /;
 
 # Quote a value for the shell which may run the pgBackRest command, so that
 # pgBackRest gets it as it is: the stanza name, the configuration file and the
@@ -602,10 +601,10 @@ sub shell_quote {
 # Stop with the UNKNOWN status and the error messages when the command fails.
 sub pgbackrest_run {
     my $name = shift;
-    my $cmd = shift;
+    my $cmd  = shift;
 
-    my @lines = `$cmd 2>&1`;
-    my $status = $?;
+    my @lines      = `$cmd 2>&1`;
+    my $status     = $?;
     my $exec_error = $!;
     my @output;
     my @errors;
@@ -628,133 +627,134 @@ sub pgbackrest_run {
     if ( $status != 0 ) {
         my $reason;
 
-        if ( @errors ) {
-            $reason = join('', @errors);
+        if (@errors) {
+            $reason = join( '', @errors );
         } elsif ( grep { /\S/ } @lines ) {
-            $reason = join('', @lines);
+            $reason = join( '', @lines );
         } elsif ( $status == -1 ) {
-            $reason = "cannot execute ".( split(/\s+/, $cmd) )[0].": $exec_error";
+            $reason = "cannot execute " . ( split( /\s+/, $cmd ) )[0] . ": $exec_error";
         } elsif ( $status >> 8 ) {
-            $reason = "exit code ".($status >> 8);
+            $reason = "exit code " . ( $status >> 8 );
         } else {
-            $reason = "killed by signal ".($status & 127);
+            $reason = "killed by signal " . ( $status & 127 );
         }
 
         exit_unknown("pgbackrest $name failed: $reason");
     }
 
-    return join('', @output);
+    return join( '', @output );
 }
 
 # Decode the JSON output of a pgBackRest command.
 # Stop with the UNKNOWN status when it is something else.
 sub pgbackrest_json {
-    my $name = shift;
+    my $name   = shift;
     my $output = shift;
 
     my $decoded_json = eval { decode_json($output) };
     return $decoded_json unless $@;
 
     my $message = "pgbackrest $name did not return valid JSON";
-    $message .= ": ".substr($1, 0, 200) if $output =~ /^\s*(\S.*)$/m;
+    $message .= ": " . substr( $1, 0, 200 ) if $output =~ /^\s*(\S.*)$/m;
     return exit_unknown($message);
 }
 
 sub pgbackrest_info {
-    my $infocmd = $args{'command'}." info";
-    $infocmd .= " ".shell_quote("--stanza=".$args{'stanza'});
+    my $infocmd = $args{'command'} . " info";
+    $infocmd .= " " . shell_quote( "--stanza=" . $args{'stanza'} );
     $infocmd .= " --output=json --log-level-console=error";
 
-    if(defined $args{'config'}) {
-        $infocmd .= " ".shell_quote("--config=".$args{'config'});
+    if ( defined $args{'config'} ) {
+        $infocmd .= " " . shell_quote( "--config=" . $args{'config'} );
     }
 
-    if(defined $args{'repo'}) {
-        $infocmd .= " ".shell_quote("--repo=".$args{'repo'});
+    if ( defined $args{'repo'} ) {
+        $infocmd .= " " . shell_quote( "--repo=" . $args{'repo'} );
     }
 
-    if(defined $args{'prefix'}) {
-        $infocmd = $args{'prefix'}." $infocmd";
+    if ( defined $args{'prefix'} ) {
+        $infocmd = $args{'prefix'} . " $infocmd";
     }
 
     dprint("pgBackRest info command was : '$infocmd'\n");
-    my $decoded_json = pgbackrest_json('info', pgbackrest_run('info', $infocmd));
+    my $decoded_json = pgbackrest_json( 'info', pgbackrest_run( 'info', $infocmd ) );
 
-    foreach my $line (@{$decoded_json}) {
-        return $line if($line->{'name'} eq $args{'stanza'});
+    foreach my $line ( @{$decoded_json} ) {
+        return $line if ( $line->{'name'} eq $args{'stanza'} );
     }
 
-    return exit_unknown("pgbackrest info did not return the stanza \"".$args{'stanza'}."\"");
+    return exit_unknown( "pgbackrest info did not return the stanza \"" . $args{'stanza'} . "\"" );
 }
 
 sub pgbackrest_get {
     my $directory = shift;
-    my $filename = shift;
-    my $repo_key = shift;
+    my $filename  = shift;
+    my $repo_key  = shift;
 
     check_pgbackrest_support();
 
-    my $getcmd = $args{'command'}." repo-get";
-    $getcmd .= " ".shell_quote("--stanza=".$args{'stanza'});
-    $getcmd .= " ".shell_quote($directory."/".$filename);
+    my $getcmd = $args{'command'} . " repo-get";
+    $getcmd .= " " . shell_quote( "--stanza=" . $args{'stanza'} );
+    $getcmd .= " " . shell_quote( $directory . "/" . $filename );
     $getcmd .= " --log-level-console=error";
-    $getcmd .= " ".shell_quote("--repo=".$repo_key);
+    $getcmd .= " " . shell_quote( "--repo=" . $repo_key );
 
-    if(defined $args{'config'}) {
-        $getcmd .= " ".shell_quote("--config=".$args{'config'});
+    if ( defined $args{'config'} ) {
+        $getcmd .= " " . shell_quote( "--config=" . $args{'config'} );
     }
 
-    if(defined $args{'prefix'}) {
-        $getcmd = $args{'prefix'}." $getcmd";
+    if ( defined $args{'prefix'} ) {
+        $getcmd = $args{'prefix'} . " $getcmd";
     }
 
     dprint("pgBackRest get command was : '$getcmd'\n");
-    return pgbackrest_run('repo-get', $getcmd);
+    return pgbackrest_run( 'repo-get', $getcmd );
 }
 
 sub pgbackrest_ls {
     my $directory = shift;
-    my $repo_key = shift;
-    my $recurse = shift;
+    my $repo_key  = shift;
+    my $recurse   = shift;
 
     check_pgbackrest_support();
 
-    my $lscmd = $args{'command'}." repo-ls";
-    $lscmd .= " ".shell_quote("--stanza=".$args{'stanza'});
-    $lscmd .= " ".shell_quote($directory);
+    my $lscmd = $args{'command'} . " repo-ls";
+    $lscmd .= " " . shell_quote( "--stanza=" . $args{'stanza'} );
+    $lscmd .= " " . shell_quote($directory);
     $lscmd .= " --output=json --log-level-console=error";
-    $lscmd .= " ".shell_quote("--repo=".$repo_key);
+    $lscmd .= " " . shell_quote( "--repo=" . $repo_key );
 
-    if($recurse) {
+    if ($recurse) {
         $lscmd .= " --recurse";
-    }    
-
-    if(defined $args{'config'}) {
-        $lscmd .= " ".shell_quote("--config=".$args{'config'});
     }
 
-    if(defined $args{'prefix'}) {
-        $lscmd = $args{'prefix'}." $lscmd";
+    if ( defined $args{'config'} ) {
+        $lscmd .= " " . shell_quote( "--config=" . $args{'config'} );
+    }
+
+    if ( defined $args{'prefix'} ) {
+        $lscmd = $args{'prefix'} . " $lscmd";
     }
 
     dprint("pgBackRest ls command was : '$lscmd'\n");
-    return pgbackrest_json('repo-ls', pgbackrest_run('repo-ls', $lscmd));
+    return pgbackrest_json( 'repo-ls', pgbackrest_run( 'repo-ls', $lscmd ) );
 }
 
 sub pgbackrest_version {
-    # This command does not accept the --config option
-    my $version_cmd = $args{'command'}." version";
 
-    if(defined $args{'prefix'}) {
-        $version_cmd = $args{'prefix'}." $version_cmd";
+    # This command does not accept the --config option
+    my $version_cmd = $args{'command'} . " version";
+
+    if ( defined $args{'prefix'} ) {
+        $version_cmd = $args{'prefix'} . " $version_cmd";
     }
 
     dprint("pgBackRest version command was : '$version_cmd'\n");
-    my $output = pgbackrest_run('version', $version_cmd);
+    my $output = pgbackrest_run( 'version', $version_cmd );
     return $1 if $output =~ /^pgBackRest (\S+)\s*$/m;
 
     my $message = "pgbackrest version did not return a version";
-    $message .= ": ".substr($1, 0, 200) if $output =~ /^\s*(\S.*)$/m;
+    $message .= ": " . substr( $1, 0, 200 ) if $output =~ /^\s*(\S.*)$/m;
     return exit_unknown($message);
 }
 
@@ -767,7 +767,7 @@ sub check_pgbackrest_support {
 
     my $version = pgbackrest_version();
     exit_unknown("pgBackRest $version is not supported: $PGBR_SUPPORT or above is required")
-        if version_older_than($version, $PGBR_SUPPORT);
+        if version_older_than( $version, $PGBR_SUPPORT );
 
     $pgbackrest_supported = 1;
 
@@ -781,12 +781,12 @@ sub get_latest_db {
     my $backups_info = shift;
     my %latest_db;
 
-    foreach my $db (@{$backups_info->{'db'}}) {
+    foreach my $db ( @{ $backups_info->{'db'} } ) {
         my $repo_key = $db->{'repo-key'};
         if ( not $latest_db{$repo_key}{'id'} or $latest_db{$repo_key}{'id'} < $db->{'id'} ) {
-            $latest_db{$repo_key}{'id'} = $db->{'id'};
+            $latest_db{$repo_key}{'id'}        = $db->{'id'};
             $latest_db{$repo_key}{'system-id'} = $db->{'system-id'};
-            $latest_db{$repo_key}{'version'} = $db->{'version'};
+            $latest_db{$repo_key}{'version'}   = $db->{'version'};
         }
     }
 
@@ -821,7 +821,7 @@ Descriptions and parameters of available services.
 
 =item B<retention>
 
-Fail when the number of full backups is less than the 
+Fail when the number of full backups is less than the
 C<--retention-full> argument.
 
 Fail when the number of differential backups is less than the
@@ -830,10 +830,10 @@ C<--retention-diff> argument.
 Fail when the number of incremental backups is less than the
 C<--retention-incr> argument.
 
-Fail when the newest backup is older than the C<--retention-age> 
+Fail when the newest backup is older than the C<--retention-age>
 argument.
 
-Fail when the newest full backup is older than the 
+Fail when the newest full backup is older than the
 C<--retention-age-to-full> argument.
 
 Fail when the oldest backup is newer than the
@@ -843,8 +843,8 @@ Fail when a repository holds no backup of the current database, for example
 after a successful C<stanza-upgrade> and before the next backup: the backups
 of the previous database can't be used to restore the current one.
 
-The following units are accepted (not case sensitive): s (second), m 
-(minute), h (hour), d (day). You can use more than one unit per 
+The following units are accepted (not case sensitive): s (second), m
+(minute), h (hour), d (day). You can use more than one unit per
 given value.
 
 The performance data tell how long the latest backup took
@@ -868,9 +868,9 @@ Arguments are not mandatory to only show some information.
 =cut
 
 sub check_retention {
-    my ($args_ref)     = @_;
-    my $me             = $services{'retention'}{'label'};
-    my %args           = %{$args_ref};
+    my ($args_ref) = @_;
+    my $me         = $services{'retention'}{'label'};
+    my %args       = %{$args_ref};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -880,14 +880,15 @@ sub check_retention {
     # When using the --repo option, pgBackRest info will apply the repository filter
     my $backups_info = pgbackrest_info();
 
-    if($backups_info->{'status'}->{'code'} == 0) {
+    if ( $backups_info->{'status'}->{'code'} == 0 ) {
+
         # List each repository content
         my @backups_dir_content;
 
-        foreach my $repo (@{$backups_info->{'repo'}}) {
-            my $backups_dir = "backup/".$args{'stanza'}; # Relative path inside repository
-            dprint("repo".$repo->{'key'}.", backups_dir: $backups_dir\n");
-            $backups_dir_content[$repo->{'key'}] = pgbackrest_ls($backups_dir, $repo->{'key'}, 0);
+        foreach my $repo ( @{ $backups_info->{'repo'} } ) {
+            my $backups_dir = "backup/" . $args{'stanza'};    # Relative path inside repository
+            dprint( "repo" . $repo->{'key'} . ", backups_dir: $backups_dir\n" );
+            $backups_dir_content[ $repo->{'key'} ] = pgbackrest_ls( $backups_dir, $repo->{'key'}, 0 );
         }
 
         # List backups per type and check consistency between backup info and real repository content
@@ -895,106 +896,113 @@ sub check_retention {
         my @diff_bck;
         my @incr_bck;
 
-        foreach my $line (@{$backups_info->{'backup'}}) {
-            push @full_bck, $line if($line->{'type'} eq "full");
-            push @diff_bck, $line if($line->{'type'} eq "diff");
-            push @incr_bck, $line if($line->{'type'} eq "incr");
+        foreach my $line ( @{ $backups_info->{'backup'} } ) {
+            push @full_bck, $line if ( $line->{'type'} eq "full" );
+            push @diff_bck, $line if ( $line->{'type'} eq "diff" );
+            push @incr_bck, $line if ( $line->{'type'} eq "incr" );
 
             my $backup_label = $line->{'label'};
-            my $repo_key = $line->{'database'}->{'repo-key'};
+            my $repo_key     = $line->{'database'}->{'repo-key'};
 
-            unless(defined $backups_dir_content[$repo_key]->{$backup_label} and
-                        $backups_dir_content[$repo_key]->{$backup_label}->{'type'} eq 'path') {
+            unless ( defined $backups_dir_content[$repo_key]->{$backup_label}
+                and $backups_dir_content[$repo_key]->{$backup_label}->{'type'} eq 'path' )
+            {
                 push @crit_msg, "$backup_label directory missing in repo$repo_key";
             }
 
             # Check if any error was detected during the backup (reported in the json output since pgBackRest 2.36)
-            if(defined $line->{'error'} && $line->{'error'}){
+            if ( defined $line->{'error'} && $line->{'error'} ) {
                 push @crit_msg, "error(s) detected during backup $backup_label (repo$repo_key)";
             }
         }
 
         # The backups taken before a stanza-upgrade can't be used to restore the current database
         my %latest_db = get_latest_db($backups_info);
-        foreach my $repo_key (sort { $a <=> $b } keys %latest_db) {
+        foreach my $repo_key ( sort { $a <=> $b } keys %latest_db ) {
             my @current_db_backups = grep {
                 $_->{'database'}->{'repo-key'} == $repo_key and $_->{'database'}->{'id'} == $latest_db{$repo_key}{'id'}
-            } @{$backups_info->{'backup'}};
+            } @{ $backups_info->{'backup'} };
 
             push @crit_msg, "repo$repo_key: no backup for the current database" unless @current_db_backups;
         }
 
-        push @longmsg, "full=".scalar(@full_bck);
-        push @longmsg, "diff=".scalar(@diff_bck);
-        push @longmsg, "incr=".scalar(@incr_bck);
+        push @longmsg, "full=" . scalar(@full_bck);
+        push @longmsg, "diff=" . scalar(@diff_bck);
+        push @longmsg, "incr=" . scalar(@incr_bck);
 
         # Check retention-full
-        if(defined $args{'retention-full'} and scalar(@full_bck) < $args{'retention-full'}) {
-            push @crit_msg, "not enough full backups: ".$args{'retention-full'}." required (--retention-full)";
+        if ( defined $args{'retention-full'} and scalar(@full_bck) < $args{'retention-full'} ) {
+            push @crit_msg, "not enough full backups: " . $args{'retention-full'} . " required (--retention-full)";
         }
 
         # Check retention-diff
-        if(defined $args{'retention-diff'} and scalar(@diff_bck) < $args{'retention-diff'}) {
-            push @crit_msg, "not enough differential backups: ".$args{'retention-diff'}." required (--retention-diff)";
+        if ( defined $args{'retention-diff'} and scalar(@diff_bck) < $args{'retention-diff'} ) {
+            push @crit_msg,
+                "not enough differential backups: " . $args{'retention-diff'} . " required (--retention-diff)";
         }
 
         # Check retention-incr
-        if(defined $args{'retention-incr'} and scalar(@incr_bck) < $args{'retention-incr'}) {
-            push @crit_msg, "not enough incremental backups: ".$args{'retention-incr'}." required (--retention-incr)";
+        if ( defined $args{'retention-incr'} and scalar(@incr_bck) < $args{'retention-incr'} ) {
+            push @crit_msg,
+                "not enough incremental backups: " . $args{'retention-incr'} . " required (--retention-incr)";
         }
 
         # Check latest age
         # Backup age considered at pg_stop_backup
-        my $latest_bck = @{$backups_info->{'backup'}}[-1];
+        my $latest_bck     = @{ $backups_info->{'backup'} }[-1];
         my $latest_bck_age = time() - $latest_bck->{'timestamp'}->{'stop'};
-        push @longmsg, "latest_bck=".$latest_bck->{'label'};
-        push @longmsg, "latest_bck_type=".$latest_bck->{'type'};
-        push @longmsg, "latest_bck_age=".to_interval_output_dependent($latest_bck_age);
+        push @longmsg, "latest_bck=" . $latest_bck->{'label'};
+        push @longmsg, "latest_bck_type=" . $latest_bck->{'type'};
+        push @longmsg, "latest_bck_age=" . to_interval_output_dependent($latest_bck_age);
 
         # How long the latest backup took, the size of the database then, of what was copied and of what
         # it uses in the repository
         my $latest_bck_duration = $latest_bck->{'timestamp'}->{'stop'} - $latest_bck->{'timestamp'}->{'start'};
-        push @longmsg, "latest_bck_duration=".to_interval_output_dependent($latest_bck_duration);
-        push @longmsg, "latest_bck_db_size=".to_size_output_dependent($latest_bck->{'info'}->{'size'});
-        push @longmsg, "latest_bck_size=".to_size_output_dependent($latest_bck->{'info'}->{'delta'});
-        push @longmsg, "latest_bck_repo_size=".to_size_output_dependent($latest_bck->{'info'}->{'repository'}->{'delta'});
+        push @longmsg, "latest_bck_duration=" . to_interval_output_dependent($latest_bck_duration);
+        push @longmsg, "latest_bck_db_size=" . to_size_output_dependent( $latest_bck->{'info'}->{'size'} );
+        push @longmsg, "latest_bck_size=" . to_size_output_dependent( $latest_bck->{'info'}->{'delta'} );
+        push @longmsg,
+            "latest_bck_repo_size=" . to_size_output_dependent( $latest_bck->{'info'}->{'repository'}->{'delta'} );
 
-        if(defined $args{'retention-age'}){
-            my $bck_age_limit = get_time($args{'retention-age'} );
+        if ( defined $args{'retention-age'} ) {
+            my $bck_age_limit = get_time( $args{'retention-age'} );
             push @crit_msg, "backups are too old (--retention-age)" if $latest_bck_age >= $bck_age_limit;
         }
 
         # Check latest full backup age
-        if(defined $args{'retention-age-to-full'}){
-            my $latest_full_bck = $full_bck[-1];
+        if ( defined $args{'retention-age-to-full'} ) {
+            my $latest_full_bck     = $full_bck[-1];
             my $latest_full_bck_age = time() - $latest_full_bck->{'timestamp'}->{'stop'};
-            push @longmsg, "latest_full=".$latest_full_bck->{'label'};
-            push @longmsg, "latest_full_age=".to_interval_output_dependent($latest_full_bck_age);
+            push @longmsg, "latest_full=" . $latest_full_bck->{'label'};
+            push @longmsg, "latest_full_age=" . to_interval_output_dependent($latest_full_bck_age);
 
-            my $bck_age_limit = get_time($args{'retention-age-to-full'} );
-            push @crit_msg, "full backups are too old (--retention-age-to-full)" if $latest_full_bck_age >= $bck_age_limit;
+            my $bck_age_limit = get_time( $args{'retention-age-to-full'} );
+            push @crit_msg, "full backups are too old (--retention-age-to-full)"
+                if $latest_full_bck_age >= $bck_age_limit;
         }
 
         # Check oldest age
-        my $oldest_bck = @{$backups_info->{'backup'}}[0];
+        my $oldest_bck     = @{ $backups_info->{'backup'} }[0];
         my $oldest_bck_age = time() - $oldest_bck->{'timestamp'}->{'stop'};
-        push @longmsg, "oldest_bck=".$oldest_bck->{'label'};
-        push @longmsg, "oldest_bck_age=".to_interval_output_dependent($oldest_bck_age);
+        push @longmsg, "oldest_bck=" . $oldest_bck->{'label'};
+        push @longmsg, "oldest_bck_age=" . to_interval_output_dependent($oldest_bck_age);
 
-        if(defined $args{'retention-age-to-oldest'}){
-            my $bck_age_limit = get_time($args{'retention-age-to-oldest'} );
+        if ( defined $args{'retention-age-to-oldest'} ) {
+            my $bck_age_limit = get_time( $args{'retention-age-to-oldest'} );
             push @crit_msg, "backups are too young (--retention-age-to-oldest)" if $oldest_bck_age < $bck_age_limit;
         }
 
         # Space used in the repositories by all the backups
         my $backups_repo_size = 0;
-        $backups_repo_size += $_->{'info'}->{'repository'}->{'delta'} foreach @{$backups_info->{'backup'}};
-        push @longmsg, "backups_repo_size=".to_size_output_dependent($backups_repo_size);
+        $backups_repo_size += $_->{'info'}->{'repository'}->{'delta'} foreach @{ $backups_info->{'backup'} };
+        push @longmsg, "backups_repo_size=" . to_size_output_dependent($backups_repo_size);
 
-    }else{
+    } else {
+
         # Get the exact status code per repository
-        foreach my $repo (@{$backups_info->{'repo'}}) {
-            push @crit_msg, "repo".$repo->{'key'}.": ".$repo->{'status'}->{'message'} if $repo->{'status'}->{'code'} > 0;
+        foreach my $repo ( @{ $backups_info->{'repo'} } ) {
+            push @crit_msg, "repo" . $repo->{'key'} . ": " . $repo->{'status'}->{'message'}
+                if $repo->{'status'}->{'code'} > 0;
         }
 
         # The stanza can be in error while each repository is ok on its own (eg. database mismatch across repos)
@@ -1009,14 +1017,15 @@ sub check_retention {
             my $progress = int( 100 * $lock->{'size-cplt'} / $lock->{'size'} );
             push @longmsg, "backup_progress=$progress%";
             $in_progress = "backup in progress ($progress%)";
-        }else{
+        } else {
             $in_progress = "backup or expire in progress";
         }
     }
 
-    return critical($me, \@crit_msg, \@longmsg) if @crit_msg;
-    return warning($me, \@warn_msg, \@longmsg) if @warn_msg;
+    return critical( $me, \@crit_msg, \@longmsg ) if @crit_msg;
+    return warning( $me, \@warn_msg, \@longmsg )  if @warn_msg;
     push @msg, "backups policy checks ok";
+
     # Only said when everything is fine: the message of an alert does not change with the progress of a backup
     push @msg, $in_progress if $in_progress;
     return ok( $me, \@msg, \@longmsg );
@@ -1024,7 +1033,7 @@ sub check_retention {
 
 =item B<archives>
 
-Check if all archived WALs exist between the oldest and the latest 
+Check if all archived WALs exist between the oldest and the latest
 WAL needed for the recovery.
 
 Use the C<--wal-segsize> argument to set the WAL segment size (default:
@@ -1035,20 +1044,20 @@ The following units are accepted (not case sensitive):
 b (Byte), k (KB), m (MB) or g (GB). The factor between units is 1024 bytes.
 Eg. C<1g = 1G = 1024*1024*1024.>
 
-Use the C<--ignore-archived-before> argument to ignore the archived 
+Use the C<--ignore-archived-before> argument to ignore the archived
 WALs generated before the provided interval. Used to only check the
 latest archives.
 
-Use the C<--ignore-archived-after> argument to ignore the archived 
+Use the C<--ignore-archived-after> argument to ignore the archived
 WALs generated after the provided interval.
 
-The C<--latest-archive-age-alert> argument defines the max age of 
-the latest archived WAL as an interval before raising a critical 
+The C<--latest-archive-age-alert> argument defines the max age of
+the latest archived WAL as an interval before raising a critical
 alert.
 
 The following units are accepted as interval (not case sensitive):
-s (second), m (minute), h (hour), d (day). You can use more than 
-one unit per given value. If not set, the last unit is in seconds. 
+s (second), m (minute), h (hour), d (day). You can use more than
+one unit per given value. If not set, the last unit is in seconds.
 Eg. "1h 55m 6" = "1h55m6s".
 
 The performance data give the number of WAL archives found
@@ -1063,11 +1072,11 @@ archived WAL segments.
 Use C<--list-boundaries> in addition with C<--debug> to print the list of all the
 boundary WAL segments fetched from the history files.
 
-By default, all the archives older than the oldest backup start archive 
-or newer than the max_wal returned by the pgBackRest info command 
-are ignored. 
+By default, all the archives older than the oldest backup start archive
+or newer than the max_wal returned by the pgBackRest info command
+are ignored.
 
-Use the C<--extended-check> argument to force a full check of the found 
+Use the C<--extended-check> argument to force a full check of the found
 archives and raise warnings in case of inconsistencies.
 
 When WAL archives on different timelines are found, the history file of the
@@ -1088,100 +1097,118 @@ only the latest db system/version will be checked.
 =cut
 
 sub get_archived_wal_list {
-    my $min_wal = shift;
-    my $max_wal = shift;
-    my $args_ref = shift;
-    my %args = %{ $args_ref };
+    my $min_wal      = shift;
+    my $max_wal      = shift;
+    my $args_ref     = shift;
+    my %args         = %{$args_ref};
     my $archives_dir = shift;
-    my $suffix = "(\.(gz|lz4|zst|xz|bz2))?";
+    my $suffix       = "(\.(gz|lz4|zst|xz|bz2))?";
 
     my %filelist;
     my %timeline_end;
     my $filename_re_full = qr/[0-9A-F]{24}.*$suffix$/;
+
     # Backup history files (eg. 000000010000000000000002.00000028.backup) are named after the WAL segment where
     # a backup started, but are not WAL segments
     my $backup_history_re = qr/^[0-9A-F]{24}\.[0-9A-F]{8}\.backup$suffix$/;
-    my $start_tl = substr($min_wal, 0, 8);
-    my $end_tl   = substr($max_wal, 0, 8);
-    my $history_re_full = qr/$end_tl.history$/;
+    my $start_tl          = substr( $min_wal, 0, 8 );
+    my $end_tl            = substr( $max_wal, 0, 8 );
+    my $history_re_full   = qr/$end_tl.history$/;
 
     # In the order of the repository keys: a segment found in several repositories is taken from the first one
-    foreach my $repo_key (sort { $a <=> $b } keys %{$archives_dir}) {
-        dprint("repo$repo_key, archives_dir: ".$archives_dir->{$repo_key}."\n");
-        my $list = pgbackrest_ls($archives_dir->{$repo_key}, $repo_key, 1);
+    foreach my $repo_key ( sort { $a <=> $b } keys %{$archives_dir} ) {
+        dprint( "repo$repo_key, archives_dir: " . $archives_dir->{$repo_key} . "\n" );
+        my $list = pgbackrest_ls( $archives_dir->{$repo_key}, $repo_key, 1 );
 
-        foreach my $key (keys %{$list}) {
+        foreach my $key ( keys %{$list} ) {
             next unless $list->{$key}->{'type'} eq 'file';
-            my @split_tab = split('/', $key);
-            my $filename = $split_tab[-1];
+            my @split_tab = split( '/', $key );
+            my $filename  = $split_tab[-1];
 
             next if $filename =~ /$backup_history_re/;
 
-            if($filename =~ /$filename_re_full/){
+            if ( $filename =~ /$filename_re_full/ ) {
+
                 # Get stats of the archived WALs
                 if ( $args{'ignore-archived-after'} or $args{'ignore-archived-before'} ) {
                     my $diff_epoch = $INIT_TIME - $list->{$key}->{'time'};
 
-                    if ( $args{'ignore-archived-after'} && $diff_epoch <= get_time($args{'ignore-archived-after'}) ){
-                        dprint ("ignored file ".$filename." as interval since epoch : ".to_interval($diff_epoch)."\n");
+                    if ( $args{'ignore-archived-after'} && $diff_epoch <= get_time( $args{'ignore-archived-after'} ) ) {
+                        dprint(   "ignored file "
+                                . $filename
+                                . " as interval since epoch : "
+                                . to_interval($diff_epoch)
+                                . "\n" );
                         next;
                     }
 
-                    if ( $args{'ignore-archived-before'} && $diff_epoch >= get_time($args{'ignore-archived-before'}) ){
-                        dprint ("ignored file ".$filename." as interval since epoch : ".to_interval($diff_epoch)."\n");
+                    if ( $args{'ignore-archived-before'} && $diff_epoch >= get_time( $args{'ignore-archived-before'} ) )
+                    {
+                        dprint(   "ignored file "
+                                . $filename
+                                . " as interval since epoch : "
+                                . to_interval($diff_epoch)
+                                . "\n" );
                         next;
                     }
                 }
 
-                my $segname = substr($filename, 0, 24);
-                if ( ! $args{'extended-check'} && $segname lt $min_wal ){
-                    dprint ("ignored file ".$segname." older than ".$min_wal."\n");
+                my $segname = substr( $filename, 0, 24 );
+                if ( !$args{'extended-check'} && $segname lt $min_wal ) {
+                    dprint( "ignored file " . $segname . " older than " . $min_wal . "\n" );
                     next;
                 }
 
-                if ( ! $args{'extended-check'} && $segname gt $max_wal ){
-                    dprint ("ignored file ".$segname." newer than ".$max_wal."\n");
+                if ( !$args{'extended-check'} && $segname gt $max_wal ) {
+                    dprint( "ignored file " . $segname . " newer than " . $max_wal . "\n" );
                     next;
                 }
 
                 # Only add the file in the list if not already found in a previous loop/repository
-                unless(defined $filelist{$segname}){
-                    $filelist{$segname} = [$segname, $filename, $list->{$key}->{'time'}, $list->{$key}->{'size'}, $archives_dir->{$repo_key}."/$key"];
+                unless ( defined $filelist{$segname} ) {
+                    $filelist{$segname} = [
+                        $segname,                $filename,
+                        $list->{$key}->{'time'}, $list->{$key}->{'size'},
+                        $archives_dir->{$repo_key} . "/$key"
+                    ];
                 }
 
-            }elsif($filename =~ /$history_re_full/ && $start_tl ne $end_tl){
-                # Look for the last history file if needed
-                dprint("history file to open : ".$archives_dir->{$repo_key}."/$key\n");
+            } elsif ( $filename =~ /$history_re_full/ && $start_tl ne $end_tl ) {
 
-                my $history_content = pgbackrest_get($archives_dir->{$repo_key}, $filename, $repo_key);
-                my @history_lines = split /\n/, $history_content;
+                # Look for the last history file if needed
+                dprint( "history file to open : " . $archives_dir->{$repo_key} . "/$key\n" );
+
+                my $history_content = pgbackrest_get( $archives_dir->{$repo_key}, $filename, $repo_key );
+                my @history_lines   = split /\n/, $history_content;
                 my @parent_timelines;
-                foreach my $line ( @history_lines ){
+                foreach my $line (@history_lines) {
 
                     my $line_re = qr/^\s*(\d+)\t([0-9A-F]+)\/([0-9A-F]+)\t.*$/;
                     $line =~ /$line_re/ || next;
+
                     # The segment number depends on the WAL segment size
-                    my $boundary_wal = sprintf("%08X%08s%08X", $1, $2, int(hex($3) / get_size($args{'wal-segsize'})));
-                    $timeline_end{$1 + 0}{'boundary'} = $boundary_wal;
+                    my $boundary_wal
+                        = sprintf( "%08X%08s%08X", $1, $2, int( hex($3) / get_size( $args{'wal-segsize'} ) ) );
+                    $timeline_end{ $1 + 0 }{'boundary'} = $boundary_wal;
                     push @parent_timelines, $1 + 0;
 
                     # DEBUG print all boundaries
-                    if($args{'list-boundaries'}) {
-                        dprint("pushed '".$boundary_wal."' to boundary list\n");
+                    if ( $args{'list-boundaries'} ) {
+                        dprint( "pushed '" . $boundary_wal . "' to boundary list\n" );
                     }
                 }
 
                 # Each line of the history file is an ancestor of the timeline: the next line gives the
                 # timeline which followed it, the last one being followed by the timeline of the file
                 foreach my $i ( 0 .. $#parent_timelines ) {
-                    $timeline_end{ $parent_timelines[$i] }{'next'} =
-                        $i < $#parent_timelines ? $parent_timelines[$i + 1] : hex($end_tl);
+                    $timeline_end{ $parent_timelines[$i] }{'next'}
+                        = $i < $#parent_timelines ? $parent_timelines[ $i + 1 ] : hex($end_tl);
                 }
             }
         }
     }
 
-    return(\%filelist, \%timeline_end);
+    return ( \%filelist, \%timeline_end );
 }
 
 # Follow the timelines from a WAL segment to the timeline of another one, using
@@ -1192,19 +1219,19 @@ sub get_archived_wal_list {
 # - "unknown": the history file says nothing about that timeline;
 # - "forked": that timeline ended before the position reached on it.
 sub check_timeline_path {
-    my $wal = shift;
-    my $max_wal = shift;
+    my $wal          = shift;
+    my $max_wal      = shift;
     my %timeline_end = %{ shift() };
-    my $timeline = hex(substr($wal, 0, 8));
-    my $end_tl = hex(substr($max_wal, 0, 8));
-    my $position = substr($wal, 8);
+    my $timeline     = hex( substr( $wal,     0, 8 ) );
+    my $end_tl       = hex( substr( $max_wal, 0, 8 ) );
+    my $position     = substr( $wal, 8 );
 
     # This ends: the timeline which follows another one comes from a later line of the history file
     while ( $timeline != $end_tl ) {
-        return ($timeline, 'unknown') unless $timeline_end{$timeline};
+        return ( $timeline, 'unknown' ) unless $timeline_end{$timeline};
 
-        my $boundary = substr($timeline_end{$timeline}{'boundary'}, 8);
-        return ($timeline, 'forked') if $position gt $boundary;
+        my $boundary = substr( $timeline_end{$timeline}{'boundary'}, 8 );
+        return ( $timeline, 'forked' ) if $position gt $boundary;
 
         $position = $boundary;
         $timeline = $timeline_end{$timeline}{'next'};
@@ -1214,46 +1241,45 @@ sub check_timeline_path {
 }
 
 sub generate_needed_wal_archives_list {
-    my $min_wal = shift;
-    my $max_wal = shift;
+    my $min_wal      = shift;
+    my $max_wal      = shift;
     my %timeline_end = %{ shift() };
-    my $seg_per_wal = shift;
-    my $start_tl = substr($min_wal, 0, 8);
-    my $end_tl   = substr($max_wal, 0, 8);
-    my $timeline = hex($start_tl);
-    my $wal = hex(substr($min_wal, 8, 8));
-    my $seg = hex(substr($min_wal, 16, 8));
-    my $args_ref = shift;
-    my %args = %{ $args_ref };
+    my $seg_per_wal  = shift;
+    my $start_tl     = substr( $min_wal, 0, 8 );
+    my $end_tl       = substr( $max_wal, 0, 8 );
+    my $timeline     = hex($start_tl);
+    my $wal          = hex( substr( $min_wal, 8,  8 ) );
+    my $seg          = hex( substr( $min_wal, 16, 8 ) );
+    my $args_ref     = shift;
+    my %args         = %{$args_ref};
 
     # Generate list
     my $curr = $min_wal;
     my @needed_wal_archives_list;
     push @needed_wal_archives_list, $min_wal;
 
-    for ( my $j = 1; $curr lt $max_wal; $j++ ) {
-        $curr = sprintf('%08X%08X%08X',
+    for ( my $j = 1 ; $curr lt $max_wal ; $j++ ) {
+        $curr = sprintf( '%08X%08X%08X',
             $timeline,
-            $wal + int(($seg + $j)/$seg_per_wal),
-            ($seg + $j)%$seg_per_wal
-        );
+            $wal + int( ( $seg + $j ) / $seg_per_wal ),
+            ( $seg + $j ) % $seg_per_wal );
 
-        if ( $timeline != hex($end_tl) and $timeline_end{$timeline} and $curr eq $timeline_end{$timeline}{'boundary'} ) {
+        if ( $timeline != hex($end_tl) and $timeline_end{$timeline} and $curr eq $timeline_end{$timeline}{'boundary'} )
+        {
             dprint("boundary '$curr' reached, jumping to next timeline...\n");
             $timeline = $timeline_end{$timeline}{'next'};
             $j--;
             next;
 
-        }else{
+        } else {
             push @needed_wal_archives_list, $curr;
         }
 
         # Break the loop in case max-archives-check-number is defined
         # The timelines are checked before (see check_timeline_path), so that every boundary WAL is reached
-        exit_unknown("max-archives-check-number limit exceeded") if (
-            defined $args{'max-archives-check-number'} and
-            scalar(@needed_wal_archives_list) > $args{'max-archives-check-number'}
-        );
+        exit_unknown("max-archives-check-number limit exceeded")
+            if ( defined $args{'max-archives-check-number'}
+            and scalar(@needed_wal_archives_list) > $args{'max-archives-check-number'} );
     }
 
     my %seen;
@@ -1263,9 +1289,9 @@ sub generate_needed_wal_archives_list {
 }
 
 sub check_wal_archives {
-    my ($args_ref)     = @_;
-    my $me             = $services{'archives'}{'label'};
-    my %args           = %{$args_ref};
+    my ($args_ref) = @_;
+    my $me         = $services{'archives'}{'label'};
+    my %args       = %{$args_ref};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1273,9 +1299,9 @@ sub check_wal_archives {
     my @human_only_longmsg;
 
     # When using the --repo option, pgBackRest info will apply the repository filter
-    my $start_time = time();
+    my $start_time   = time();
     my $backups_info = pgbackrest_info();
-    dprint("!> pgBackRest info took ".(time() - $start_time)."s\n");
+    dprint( "!> pgBackRest info took " . ( time() - $start_time ) . "s\n" );
 
     if ( $backups_info->{'status'}->{'code'} == 0 ) {
         my %archives_dir;
@@ -1289,36 +1315,39 @@ sub check_wal_archives {
         # not always contiguous (eg. repo1 and repo3)
         my @repo_keys = sort { $a <=> $b } keys %latest_db;
         foreach my $repo_key (@repo_keys) {
-            if ( $latest_db{$repo_key}{'system-id'} ne $latest_db{$repo_keys[0]}{'system-id'} ||
-                 $latest_db{$repo_key}{'version'} ne $latest_db{$repo_keys[0]}{'version'} ) {
+            if (   $latest_db{$repo_key}{'system-id'} ne $latest_db{ $repo_keys[0] }{'system-id'}
+                || $latest_db{$repo_key}{'version'} ne $latest_db{ $repo_keys[0] }{'version'} )
+            {
                 return critical $me, ['database mismatch across repos'];
             }
         }
 
         # Only look at the latest PG system/version archives
-        foreach my $line (@{$backups_info->{'archive'}}) {
+        foreach my $line ( @{ $backups_info->{'archive'} } ) {
             my $repo_key = $line->{'database'}->{'repo-key'};
             if ( $latest_db{$repo_key}{'id'} == $line->{'database'}->{'id'} ) {
-                $archives_dir{$repo_key} = "archive/".$args{'stanza'}."/".$line->{'id'}; # Relative path inside repository
-                $min_wal = $line->{'min'} if(not $min_wal or $line->{'min'} lt $min_wal);
-                $max_wal = $line->{'max'} if(not $max_wal or $line->{'max'} gt $max_wal);
-            }else{
-                dprint ("ignoring archives for db id ".$line->{'database'}->{'id'}." in repo ".$repo_key."\n");
+                $archives_dir{$repo_key}
+                    = "archive/" . $args{'stanza'} . "/" . $line->{'id'};    # Relative path inside repository
+                $min_wal = $line->{'min'} if ( not $min_wal or $line->{'min'} lt $min_wal );
+                $max_wal = $line->{'max'} if ( not $max_wal or $line->{'max'} gt $max_wal );
+            } else {
+                dprint( "ignoring archives for db id " . $line->{'database'}->{'id'} . " in repo " . $repo_key . "\n" );
             }
         }
 
         # Get the oldest and latest backup info (ordered by backup-timestamp-stop) for the latest PG system/version
         my @current_db_backups;
-        foreach my $line (@{$backups_info->{'backup'}}) {
+        foreach my $line ( @{ $backups_info->{'backup'} } ) {
             my $repo_key = $line->{'database'}->{'repo-key'};
             if ( $latest_db{$repo_key}{'id'} == $line->{'database'}->{'id'} ) {
-                push(@current_db_backups, $line);
+                push( @current_db_backups, $line );
             }
         }
+
         # There is no backup for the current database between a stanza-upgrade and the next backup
-        my $oldest_bck = $current_db_backups[0];
+        my $oldest_bck               = $current_db_backups[0];
         my $oldest_bck_archive_start = $oldest_bck ? $oldest_bck->{'archive'}->{'start'} : undef;
-        my $latest_bck = $current_db_backups[-1];
+        my $latest_bck               = $current_db_backups[-1];
         my $latest_bck_archive_start = $latest_bck ? $latest_bck->{'archive'}->{'start'} : undef;
 
         # Nothing to check when pgBackRest doesn't report any archive for the current database
@@ -1327,199 +1356,236 @@ sub check_wal_archives {
         # Change min_wal to oldest_bck_archive_start
         if ( $oldest_bck and $min_wal lt $oldest_bck_archive_start ) {
             $min_wal = $oldest_bck_archive_start;
-            dprint ("min_wal changed to ".$min_wal."\n");
+            dprint( "min_wal changed to " . $min_wal . "\n" );
         }
 
         # Get all the WAL archives and history files
         $start_time = time();
         dprint("Get all the WAL archives and history files...\n");
-        my ($filelist_ref, $timeline_end_ref) = get_archived_wal_list($min_wal, $max_wal, \%args, \%archives_dir);
+        my ( $filelist_ref, $timeline_end_ref ) = get_archived_wal_list( $min_wal, $max_wal, \%args, \%archives_dir );
         my %filelist;
-        %filelist = %{ $filelist_ref } if $filelist_ref;
-        my @filelist_simplified = sort(keys %filelist);
-        my $first_wal_in_list = $filelist_simplified[0];    # identify first elem of hash array
-        my $last_wal_in_list = $filelist_simplified[-1];    # identify last elem of hash array
+        %filelist = %{$filelist_ref} if $filelist_ref;
+        my @filelist_simplified = sort( keys %filelist );
+        my $first_wal_in_list   = $filelist_simplified[0];     # identify first elem of hash array
+        my $last_wal_in_list    = $filelist_simplified[-1];    # identify last elem of hash array
 
         my %timeline_end;
-        %timeline_end = %{ $timeline_end_ref } if $timeline_end_ref;
+        %timeline_end = %{$timeline_end_ref} if $timeline_end_ref;
         return unknown $me, ['no archived WAL found'] unless %filelist;
-        dprint("!> Get all the WAL archives and history files took ".(time() - $start_time)."s\n");
+        dprint( "!> Get all the WAL archives and history files took " . ( time() - $start_time ) . "s\n" );
 
         # Change min_wal if some archives are ignored
         if ( $args{'ignore-archived-before'} && $min_wal ) {
             $min_wal = $first_wal_in_list;
-            dprint ("min_wal changed to ".$min_wal."\n");
+            dprint( "min_wal changed to " . $min_wal . "\n" );
         }
 
         # Change max_wal if some archives are ignored
         if ( $args{'ignore-archived-after'} && $max_wal ) {
             $max_wal = $last_wal_in_list;
-            dprint ("max_wal changed to ".$max_wal."\n");
+            dprint( "max_wal changed to " . $max_wal . "\n" );
         }
 
         # Check min/max exists, start = min, last = max ?
-        return critical $me, ['min WAL not found: '.$min_wal] if($min_wal && ! $filelist{$min_wal});
-        return critical $me, ['max WAL not found: '.$max_wal] if($max_wal && ! $filelist{$max_wal});
-        push @warn_msg, "min WAL is not the oldest archive" if($min_wal && $filelist{$first_wal_in_list}[0] lt $min_wal);
-        push @warn_msg, "max WAL is not the latest archive" if($max_wal && $filelist{$last_wal_in_list}[0] gt $max_wal);
+        return critical $me, [ 'min WAL not found: ' . $min_wal ] if ( $min_wal && !$filelist{$min_wal} );
+        return critical $me, [ 'max WAL not found: ' . $max_wal ] if ( $max_wal && !$filelist{$max_wal} );
+        push @warn_msg, "min WAL is not the oldest archive"
+            if ( $min_wal && $filelist{$first_wal_in_list}[0] lt $min_wal );
+        push @warn_msg, "max WAL is not the latest archive"
+            if ( $max_wal && $filelist{$last_wal_in_list}[0] gt $max_wal );
 
         my $latest_archive_age = time() - $filelist{$last_wal_in_list}[2];
-        my $num_archives = scalar(@filelist_simplified);
-        push @longmsg, "latest_archive_age=".to_interval_output_dependent($latest_archive_age);
+        my $num_archives       = scalar(@filelist_simplified);
+        push @longmsg, "latest_archive_age=" . to_interval_output_dependent($latest_archive_age);
         push @longmsg, "num_unique_archives=$num_archives";
 
         # Space used in the repositories by these WAL archives
         my $archives_size = 0;
         $archives_size += $filelist{$_}[3] foreach @filelist_simplified;
-        push @longmsg, "archives_size=".to_size_output_dependent($archives_size);
+        push @longmsg, "archives_size=" . to_size_output_dependent($archives_size);
 
         # Is the latest archive too old ?
-        if ( $args{'latest-archive-age-alert'} && $latest_archive_age > get_time($args{'latest-archive-age-alert'})){
-            push @crit_msg => "latest_archive_age (".to_interval($latest_archive_age).") exceeded";
+        if ( $args{'latest-archive-age-alert'} && $latest_archive_age > get_time( $args{'latest-archive-age-alert'} ) )
+        {
+            push @crit_msg => "latest_archive_age (" . to_interval($latest_archive_age) . ") exceeded";
         }
         push @msg, "$num_archives unique WAL archived";
-        push @msg, "latest archived since ". to_interval($latest_archive_age);
+        push @msg, "latest archived since " . to_interval($latest_archive_age);
 
         # Check if boundary WALs could be defined from history files
         dprint("List timeline switches and check boundary WALs...\n");
         $start_time = time();
-        my $check_tl = hex(substr($min_wal, 0, 8));
-        my $end_tl   = hex(substr($max_wal, 0, 8));
+        my $check_tl     = hex( substr( $min_wal, 0, 8 ) );
+        my $end_tl       = hex( substr( $max_wal, 0, 8 ) );
         my $nb_tl_switch = $end_tl - $check_tl;
-        dprint("$nb_tl_switch timeline switch(es) happened between $min_wal and $max_wal\n") if($nb_tl_switch > 0);
+        dprint("$nb_tl_switch timeline switch(es) happened between $min_wal and $max_wal\n") if ( $nb_tl_switch > 0 );
 
         # The timeline of max_wal is the highest one found in the repositories, which is not always the one
         # the backups are on: another instance may have archived there after a restore. The backups and
         # min_wal must be on that timeline or on its ancestors, before the WAL segment where they ended.
         # Otherwise max_wal would never be reached when listing the needed WAL archives from min_wal.
-        my @timeline_checks = ( ['min WAL', $min_wal] );
-        unshift @timeline_checks, ['oldest backup', $oldest_bck_archive_start] if $oldest_bck_archive_start;
-        unshift @timeline_checks, ['latest backup', $latest_bck->{'archive'}->{'stop'} || $latest_bck_archive_start]
+        my @timeline_checks = ( [ 'min WAL', $min_wal ] );
+        unshift @timeline_checks, [ 'oldest backup', $oldest_bck_archive_start ] if $oldest_bck_archive_start;
+        unshift @timeline_checks, [ 'latest backup', $latest_bck->{'archive'}->{'stop'} || $latest_bck_archive_start ]
             if $latest_bck_archive_start;
 
         foreach my $timeline_check (@timeline_checks) {
-            my ($what, $wal) = @{ $timeline_check };
-            my ($timeline, $reason) = check_timeline_path($wal, $max_wal, \%timeline_end);
+            my ( $what,     $wal )    = @{$timeline_check};
+            my ( $timeline, $reason ) = check_timeline_path( $wal, $max_wal, \%timeline_end );
             next unless $reason;
 
-            return critical $me, [sprintf("%08X", $timeline).' boundary WAL not determined'] if $reason eq 'unknown';
-            return critical $me, [
-                "$what is on timeline ".hex(substr($wal, 0, 8)).", but WAL archives exist on timeline $end_tl"
-                ." which forked before it (at ".$timeline_end{$timeline}{'boundary'}.")"
-            ];
+            return critical $me, [ sprintf( "%08X", $timeline ) . ' boundary WAL not determined' ]
+                if $reason eq 'unknown';
+            return critical $me,
+                [     "$what is on timeline "
+                    . hex( substr( $wal, 0, 8 ) )
+                    . ", but WAL archives exist on timeline $end_tl"
+                    . " which forked before it (at "
+                    . $timeline_end{$timeline}{'boundary'}
+                    . ")" ];
         }
-        dprint("!> List timeline switches and check boundary WALs took ".(time() - $start_time)."s\n");
+        dprint( "!> List timeline switches and check boundary WALs took " . ( time() - $start_time ) . "s\n" );
 
         # Get all the needed WAL archives based on min/max pgBackRest info
         # A WAL file name has a new log id every 4GB
-        my $seg_per_wal = get_size('4GB') / get_size($args{'wal-segsize'});
+        my $seg_per_wal = get_size('4GB') / get_size( $args{'wal-segsize'} );
         dprint("Get all the needed WAL archives...\n");
         $start_time = time();
-        my @needed_wal_archives_list = generate_needed_wal_archives_list($min_wal, $max_wal, \%timeline_end, $seg_per_wal, \%args);
-        dprint("!> Get all the needed WAL archives took ".(time() - $start_time)."s\n");
+        my @needed_wal_archives_list
+            = generate_needed_wal_archives_list( $min_wal, $max_wal, \%timeline_end, $seg_per_wal, \%args );
+        dprint( "!> Get all the needed WAL archives took " . ( time() - $start_time ) . "s\n" );
 
         # Print human_only_longmsg
         push @human_only_longmsg, "min_wal=$min_wal" if $min_wal;
         push @human_only_longmsg, "max_wal=$max_wal" if $max_wal;
-        push @human_only_longmsg, "latest_archive=".$filelist{$last_wal_in_list}[0];
-        if ( $latest_bck ) {
-            push @human_only_longmsg, "latest_bck_archive_start=".$latest_bck_archive_start;
-            push @human_only_longmsg, "latest_bck=".$latest_bck->{'label'};
-            push @human_only_longmsg, "latest_bck_type=".$latest_bck->{'type'};
+        push @human_only_longmsg, "latest_archive=" . $filelist{$last_wal_in_list}[0];
+        if ($latest_bck) {
+            push @human_only_longmsg, "latest_bck_archive_start=" . $latest_bck_archive_start;
+            push @human_only_longmsg, "latest_bck=" . $latest_bck->{'label'};
+            push @human_only_longmsg, "latest_bck_type=" . $latest_bck->{'type'};
         }
-        push @human_only_longmsg, "oldest_archive=".$filelist{$first_wal_in_list}[0];
-        if ( $oldest_bck ) {
-            push @human_only_longmsg, "oldest_bck_archive_start=".$oldest_bck_archive_start;
-            push @human_only_longmsg, "oldest_bck=".$oldest_bck->{'label'};
-            push @human_only_longmsg, "oldest_bck_type=".$oldest_bck->{'type'};
+        push @human_only_longmsg, "oldest_archive=" . $filelist{$first_wal_in_list}[0];
+        if ($oldest_bck) {
+            push @human_only_longmsg, "oldest_bck_archive_start=" . $oldest_bck_archive_start;
+            push @human_only_longmsg, "oldest_bck=" . $oldest_bck->{'label'};
+            push @human_only_longmsg, "oldest_bck_type=" . $oldest_bck->{'type'};
         }
 
         my @warn_missing_files;
         my @crit_missing_files;
+
         # Go through needed WAL list and check if it exists in the file list
         $start_time = time();
         foreach my $needed_wal (@needed_wal_archives_list) {
-            unless ( $filelist{ $needed_wal } ) {
-                if($latest_bck and $needed_wal lt $latest_bck_archive_start) {
+            unless ( $filelist{$needed_wal} ) {
+                if ( $latest_bck and $needed_wal lt $latest_bck_archive_start ) {
                     push @warn_missing_files => $needed_wal;
-                }else{
+                } else {
                     push @crit_missing_files => $needed_wal;
                 }
             }
         }
-        dprint("!> Go through needed WAL list and check took ".(time() - $start_time)."s\n");
+        dprint( "!> Go through needed WAL list and check took " . ( time() - $start_time ) . "s\n" );
 
         # Go through each backup to check their needed WAL archives
         $start_time = time();
-        foreach my $line (@current_db_backups){
-            dprint("Get all the needed WAL archives for ".$line->{'label'}."...\n");
+        foreach my $line (@current_db_backups) {
+            dprint( "Get all the needed WAL archives for " . $line->{'label'} . "...\n" );
 
             # Ignore backups if archives are ignored
             my $diff_epoch_stop = $INIT_TIME - $line->{'timestamp'}->{'stop'};
-            if ( $args{'ignore-archived-after'} && $diff_epoch_stop <= get_time($args{'ignore-archived-after'}) ){
-                dprint ("ignored backup ".$line->{'label'}." as interval since epoch : ".to_interval($diff_epoch_stop)."\n");
+            if ( $args{'ignore-archived-after'} && $diff_epoch_stop <= get_time( $args{'ignore-archived-after'} ) ) {
+                dprint(   "ignored backup "
+                        . $line->{'label'}
+                        . " as interval since epoch : "
+                        . to_interval($diff_epoch_stop)
+                        . "\n" );
                 next;
             }
 
             my $diff_epoch_start = $INIT_TIME - $line->{'timestamp'}->{'start'};
-            if ( $args{'ignore-archived-before'} && $diff_epoch_start >= get_time($args{'ignore-archived-before'}) ){
-                dprint ("ignored backup ".$line->{'label'}." as interval since epoch : ".to_interval($diff_epoch_start)."\n");
+            if ( $args{'ignore-archived-before'} && $diff_epoch_start >= get_time( $args{'ignore-archived-before'} ) ) {
+                dprint(   "ignored backup "
+                        . $line->{'label'}
+                        . " as interval since epoch : "
+                        . to_interval($diff_epoch_start)
+                        . "\n" );
                 next;
             }
 
-            foreach my $needed_wal (generate_needed_wal_archives_list($line->{'archive'}->{'start'}, $line->{'archive'}->{'stop'}, \%timeline_end, $seg_per_wal, \%args)) {
-                unless ( $filelist{ $needed_wal } ) {
+            foreach my $needed_wal (
+                generate_needed_wal_archives_list(
+                    $line->{'archive'}->{'start'}, $line->{'archive'}->{'stop'}, \%timeline_end,
+                    $seg_per_wal, \%args
+                )
+                )
+            {
+                unless ( $filelist{$needed_wal} ) {
                     push @crit_missing_files => $needed_wal;
                 }
             }
         }
-        dprint("!> Go through each backup, get the needed WAL and check took ".(time() - $start_time)."s\n");
+        dprint( "!> Go through each backup, get the needed WAL and check took " . ( time() - $start_time ) . "s\n" );
 
         # Generate @warn_msg and @crit_msg with missing files (sorted and unique)
-        my @unique_warn_missing_files = do { my %seen; grep { !$seen{$_}++ } @warn_missing_files };
+        my @unique_warn_missing_files = do {
+            my %seen;
+            grep { !$seen{$_}++ } @warn_missing_files;
+        };
         my @unique_warn_missing_files_sorted = sort @unique_warn_missing_files;
-        my $num_missing_archives = scalar(@unique_warn_missing_files_sorted);
-        my $oldest_missing_archive = $unique_warn_missing_files_sorted[0] || '000000000000000000000000';
-        my $latest_missing_archive = $unique_warn_missing_files_sorted[-1] || '000000000000000000000000';
-        push @warn_msg, "wrong sequence, $num_missing_archives missing file(s) ($oldest_missing_archive / $latest_missing_archive)" if @warn_missing_files;
-        
+        my $num_missing_archives             = scalar(@unique_warn_missing_files_sorted);
+        my $oldest_missing_archive           = $unique_warn_missing_files_sorted[0]  || '000000000000000000000000';
+        my $latest_missing_archive           = $unique_warn_missing_files_sorted[-1] || '000000000000000000000000';
+        push @warn_msg,
+            "wrong sequence, $num_missing_archives missing file(s) ($oldest_missing_archive / $latest_missing_archive)"
+            if @warn_missing_files;
+
         push @crit_missing_files, @warn_missing_files if @warn_missing_files and @crit_missing_files;
-        my @unique_crit_missing_files = do { my %seen; grep { !$seen{$_}++ } @crit_missing_files };
+        my @unique_crit_missing_files = do {
+            my %seen;
+            grep { !$seen{$_}++ } @crit_missing_files;
+        };
         my @unique_crit_missing_files_sorted = sort @unique_crit_missing_files;
         $num_missing_archives = scalar(@unique_crit_missing_files_sorted);
-        $oldest_missing_archive = $unique_crit_missing_files_sorted[0] || $oldest_missing_archive || '000000000000000000000000';
-        $latest_missing_archive = $unique_crit_missing_files_sorted[-1] || $latest_missing_archive || '000000000000000000000000';
-        push @crit_msg, "wrong sequence, $num_missing_archives missing file(s) ($oldest_missing_archive / $latest_missing_archive)" if @crit_missing_files;
-        push @longmsg, "num_missing_archives=$num_missing_archives" if $num_missing_archives;
+        $oldest_missing_archive
+            = $unique_crit_missing_files_sorted[0] || $oldest_missing_archive || '000000000000000000000000';
+        $latest_missing_archive
+            = $unique_crit_missing_files_sorted[-1] || $latest_missing_archive || '000000000000000000000000';
+        push @crit_msg,
+            "wrong sequence, $num_missing_archives missing file(s) ($oldest_missing_archive / $latest_missing_archive)"
+            if @crit_missing_files;
+        push @longmsg, "num_missing_archives=$num_missing_archives"     if $num_missing_archives;
         push @longmsg, "oldest_missing_archive=$oldest_missing_archive" if $num_missing_archives;
         push @longmsg, "latest_missing_archive=$latest_missing_archive" if $num_missing_archives;
 
         # DEBUG print all missing archives
-        if(@warn_missing_files and not @crit_missing_files) {
+        if ( @warn_missing_files and not @crit_missing_files ) {
             foreach (@unique_warn_missing_files_sorted) { dprint("missing $_\n"); }
-        
-        }elsif(@crit_missing_files) {
+
+        } elsif (@crit_missing_files) {
             foreach (@unique_crit_missing_files_sorted) { dprint("missing $_\n"); }
         }
 
         # DEBUG print all archives
-        if($args{'list-archives'}) {
+        if ( $args{'list-archives'} ) {
             foreach (@filelist_simplified) { dprint("found $_\n"); }
         }
 
-    }else{
+    } else {
+
         # Get the exact status code per repository
-        foreach my $repo (@{$backups_info->{'repo'}}) {
-            push @crit_msg, "repo".$repo->{'key'}.": ".$repo->{'status'}->{'message'} if $repo->{'status'}->{'code'} > 0;
+        foreach my $repo ( @{ $backups_info->{'repo'} } ) {
+            push @crit_msg, "repo" . $repo->{'key'} . ": " . $repo->{'status'}->{'message'}
+                if $repo->{'status'}->{'code'} > 0;
         }
 
         # The stanza can be in error while each repository is ok on its own (eg. database mismatch across repos)
         push @crit_msg, $backups_info->{'status'}->{'message'} unless @crit_msg;
     }
 
-    return critical($me, \@crit_msg, \@longmsg, \@human_only_longmsg) if @crit_msg;
-    return warning($me, \@warn_msg, \@longmsg, \@human_only_longmsg) if @warn_msg;
-    return ok( $me, \@msg, \@longmsg, \@human_only_longmsg);
+    return critical( $me, \@crit_msg, \@longmsg, \@human_only_longmsg ) if @crit_msg;
+    return warning( $me, \@warn_msg, \@longmsg, \@human_only_longmsg )  if @warn_msg;
+    return ok( $me, \@msg, \@longmsg, \@human_only_longmsg );
 }
 
 =item B<check_pgb_version>
@@ -1531,9 +1597,9 @@ You must provide the expected version using C<--target-version>.
 =cut
 
 sub check_check_pgbackrest_version {
-    my ($args_ref)     = @_;
-    my $me             = $services{'check_pgb_version'}{'label'};
-    my %args           = %{$args_ref};
+    my ($args_ref) = @_;
+    my $me         = $services{'check_pgb_version'}{'label'};
+    my %args       = %{$args_ref};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1549,15 +1615,15 @@ sub check_check_pgbackrest_version {
         -exitval => 127
     ) if ( defined $args{'target-version'} and $args{'target-version'} !~ m/^\d\.\d+(dev)?$/ );
 
-    if (defined $args{'target-version'} and $VERSION ne $args{'target-version'}){
-        push @crit_msg, sprintf("%s version should be %s", $PROGRAM, $args{'target-version'});
-        push @longmsg, sprintf("%s version %s, Perl %vd", $PROGRAM, $VERSION, $^V);
+    if ( defined $args{'target-version'} and $VERSION ne $args{'target-version'} ) {
+        push @crit_msg, sprintf( "%s version should be %s", $PROGRAM, $args{'target-version'} );
+        push @longmsg, sprintf( "%s version %s, Perl %vd", $PROGRAM, $VERSION, $^V );
     }
 
-    return critical($me, \@crit_msg, \@longmsg) if @crit_msg;
-    return warning($me, \@warn_msg, \@longmsg) if @warn_msg;
+    return critical( $me, \@crit_msg, \@longmsg ) if @crit_msg;
+    return warning( $me, \@warn_msg, \@longmsg )  if @warn_msg;
 
-    push @msg, sprintf("%s version %s, Perl %vd", $PROGRAM, $VERSION, $^V);
+    push @msg, sprintf( "%s version %s, Perl %vd", $PROGRAM, $VERSION, $^V );
     return ok( $me, \@msg, \@longmsg );
 }
 
@@ -1570,9 +1636,9 @@ You must provide the expected version using C<--target-version>.
 =cut
 
 sub check_pgbackrest_version {
-    my ($args_ref)     = @_;
-    my $me             = $services{'pgbackrest_version'}{'label'};
-    my %args           = %{$args_ref};
+    my ($args_ref) = @_;
+    my $me         = $services{'pgbackrest_version'}{'label'};
+    my %args       = %{$args_ref};
     my @msg;
     my @warn_msg;
     my @crit_msg;
@@ -1589,19 +1655,20 @@ sub check_pgbackrest_version {
     ) if ( defined $args{'target-version'} and $args{'target-version'} !~ m/^\d+\.\d+\.\d+(dev)?$/ );
 
     my $pgbr_version = pgbackrest_version();
-    if (defined $args{'target-version'} and $pgbr_version ne $args{'target-version'}){
-        push @crit_msg, sprintf("pgBackRest version should be %s", $args{'target-version'});
-        push @longmsg, sprintf("pgBackRest version %s, Perl %vd", $pgbr_version, $^V);
+    if ( defined $args{'target-version'} and $pgbr_version ne $args{'target-version'} ) {
+        push @crit_msg, sprintf( "pgBackRest version should be %s", $args{'target-version'} );
+        push @longmsg, sprintf( "pgBackRest version %s, Perl %vd", $pgbr_version, $^V );
     }
 
-    return critical($me, \@crit_msg, \@longmsg) if @crit_msg;
-    return warning($me, \@warn_msg, \@longmsg) if @warn_msg;
+    return critical( $me, \@crit_msg, \@longmsg ) if @crit_msg;
+    return warning( $me, \@warn_msg, \@longmsg )  if @warn_msg;
 
-    push @msg, sprintf("pgBackRest version %s, Perl %vd", $pgbr_version, $^V);
+    push @msg, sprintf( "pgBackRest version %s, Perl %vd", $pgbr_version, $^V );
     return ok( $me, \@msg, \@longmsg );
 }
 
 # End of SERVICE section in pod doc
+
 =pod
 
 =back
@@ -1610,57 +1677,48 @@ sub check_pgbackrest_version {
 
 Getopt::Long::Configure('bundling');
 GetOptions(
-    \%args,
-        'command|C=s',
-        'config|c=s',
-        'debug!',
-        'extended-check!',
-        'help|?!',
-        'ignore-archived-after=s',
-        'ignore-archived-before=s',
-        'latest-archive-age-alert=s',
-        'list|l!',
-        'list-archives|L!',
-        'list-boundaries!',
-        'max-archives-check-number=i',
-        'output|O=s',
-        'prefix|P=s',
-        'repo=s',
-        'retention-age=s',
-        'retention-age-to-full=s',
-        'retention-age-to-oldest=s',
-        'retention-diff=i',
-        'retention-full=i',
-        'retention-incr=i',
-        'service|s=s',
-        'stanza|S=s',
-        'target-version=s',
-        'version|V!',
-        'wal-segsize=s'
+    \%args,                        'command|C=s',
+    'config|c=s',                  'debug!',
+    'extended-check!',             'help|?!',
+    'ignore-archived-after=s',     'ignore-archived-before=s',
+    'latest-archive-age-alert=s',  'list|l!',
+    'list-archives|L!',            'list-boundaries!',
+    'max-archives-check-number=i', 'output|O=s',
+    'prefix|P=s',                  'repo=s',
+    'retention-age=s',             'retention-age-to-full=s',
+    'retention-age-to-oldest=s',   'retention-diff=i',
+    'retention-full=i',            'retention-incr=i',
+    'service|s=s',                 'stanza|S=s',
+    'target-version=s',            'version|V!',
+    'wal-segsize=s'
 ) or usage( -exitval => 127 );
 
-list_services() if $args{'list'};
-version()       if $args{'version'};
+list_services()                         if $args{'list'};
+version()                               if $args{'version'};
 usage( -verbose => 2, -noperldoc => 1 ) if $args{'help'};
 usage( -verbose => 1 ) unless defined $args{'service'};
 
 # Check that the given service exists.
 usage(
-    -message => "FATAL: service $args{'service'} does not exist.\n"
-        . "    Use --list to show the available services.",
+    -message => "FATAL: service $args{'service'} does not exist.\n" . "    Use --list to show the available services.",
     -exitval => 127
 ) unless exists $services{ $args{'service'} };
 
 # The stanza name must be given if a service is specified and 'stanza-arg' is required
 usage(
-    -message => "FATAL: you must specify a stanza name.\n"
-        . "    See -S or --stanza command line option.",
+    -message => "FATAL: you must specify a stanza name.\n" . "    See -S or --stanza command line option.",
     -exitval => 127
-) if defined $args{'service'} and $services{$args{'service'}}{'stanza-arg'} and not defined $args{'stanza'};
+    )
+    if defined $args{'service'}
+    and $services{ $args{'service'} }{'stanza-arg'}
+    and not defined $args{'stanza'};
 
 # Check "retention" specific args
-my @specific_args = ('retention-age', 'retention-age-to-full', 'retention-age-to-oldest', 'retention-diff', 'retention-full', 'retention-incr');
-foreach( @specific_args ){
+my @specific_args = (
+    'retention-age',  'retention-age-to-full', 'retention-age-to-oldest', 'retention-diff',
+    'retention-full', 'retention-incr'
+);
+foreach (@specific_args) {
     usage(
         -message => "FATAL: \"$_\" is only allowed with \"retention\" service.",
         -exitval => 127
@@ -1668,8 +1726,11 @@ foreach( @specific_args ){
 }
 
 # Check "archives" specific args
-@specific_args = ('extended-check', 'ignore-archived-after', 'ignore-archived-before', 'latest-archive-age-alert', 'max-archives-check-number');
-foreach( @specific_args ){
+@specific_args = (
+    'extended-check', 'ignore-archived-after', 'ignore-archived-before', 'latest-archive-age-alert',
+    'max-archives-check-number'
+);
+foreach (@specific_args) {
     usage(
         -message => "FATAL: \"$_\" is only allowed with \"archives\" service.",
         -exitval => 127
@@ -1677,33 +1738,35 @@ foreach( @specific_args ){
 }
 
 # Check "archives" debug specific args
-@specific_args = ('list-archives', 'list-boundaries');
-foreach( @specific_args ){
+@specific_args = ( 'list-archives', 'list-boundaries' );
+foreach (@specific_args) {
     usage(
         -message => "FATAL: \"$_\" is only allowed with \"archives\" service and \"debug\" option.",
         -exitval => 127
-    ) if ( $args{$_} and ( $args{'service'} ne 'archives' or not $args{'debug'} ));
+    ) if ( $args{$_} and ( $args{'service'} ne 'archives' or not $args{'debug'} ) );
 }
 
 # Check "check_pgb_version" and "pgbackrest_version" specific arg --target-version
 usage(
     -message => 'FATAL: "target-version" is only allowed with "check_pgb_version" and "pgbackrest_version" service.',
     -exitval => 127
-) if ( $args{'target-version'} and ( $args{'service'} ne 'check_pgb_version' and $args{'service'} ne 'pgbackrest_version'));
+    )
+    if ( $args{'target-version'}
+    and ( $args{'service'} ne 'check_pgb_version' and $args{'service'} ne 'pgbackrest_version' ) );
 
 # Check the WAL segment size
 usage(
     -message => 'FATAL: "wal-segsize" must be a power of two between 1MB and 1GB.',
     -exitval => 127
-) unless is_wal_segsize($args{'wal-segsize'});
+) unless is_wal_segsize( $args{'wal-segsize'} );
 
 # Output format
 for ( $args{'output'} ) {
-       if ( /^human$/         ) { $output_fmt = \&human_output          }
-    elsif ( /^json$/          ) { $output_fmt = \&json_output           }
-    elsif ( /^nagios$/        ) { $output_fmt = \&nagios_output         }
-    elsif ( /^nagios_strict$/ ) { $output_fmt = \&nagios_strict_output  }
-    elsif ( /^prtg$/          ) { $output_fmt = \&prtg_output           }
+    if    (/^human$/)         { $output_fmt = \&human_output }
+    elsif (/^json$/)          { $output_fmt = \&json_output }
+    elsif (/^nagios$/)        { $output_fmt = \&nagios_output }
+    elsif (/^nagios_strict$/) { $output_fmt = \&nagios_strict_output }
+    elsif (/^prtg$/)          { $output_fmt = \&prtg_output }
     else {
         usage(
             -message => "FATAL: unrecognized output format \"$_\" (see \"--output\")",
