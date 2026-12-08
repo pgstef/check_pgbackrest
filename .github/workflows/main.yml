@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Perl dependencies
         run: >
@@ -56,9 +56,11 @@ jobs:
 
       - name: Keep the coverage report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-report
+          # tests/.coverage is a hidden directory, which the action leaves out by default
+          include-hidden-files: true
           path: |
             tests/.coverage/*.html
             tests/.coverage/*.css
@@ -110,7 +112,7 @@ jobs:
             args: --distro el9 --flavor percona --tde-wal wrapper --repo-host --repos posix,s3
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Deploy the cluster and run end-to-end tests
         env:
