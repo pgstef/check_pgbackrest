@@ -118,6 +118,10 @@ Changelog
   - Sizes are given in bytes in the `nagios`, `nagios_strict` and `prtg` output
   formats (eg. `1536B`), and with larger units in the `human` and `json` ones
   (eg. `1.5KB`), as durations already are.
+  - Fix the archives service when the stanza holds a backup taken offline
+  (`--no-online`): such a backup has no WAL position, which raised a false
+  "wrong sequence, 1 missing file(s)" alert and Perl warnings. Offline backups
+  are now left out of the WAL archives check.
 
 2024-07-05 v2.4:
 

@@ -202,6 +202,9 @@ DESCRIPTION
         In case of pgBackRest db history change (after a successful
         stanza-upgrade), only the latest db system/version will be checked.
 
+        A backup taken offline ("--no-online") has no WAL position and needs
+        no WAL archive to be restored: this service does not look at it.
+
     check_pgb_version
         Check if this script is running a given version.
 

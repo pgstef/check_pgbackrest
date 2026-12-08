@@ -1086,6 +1086,9 @@ check.
 In case of pgBackRest db history change (after a successful stanza-upgrade),
 only the latest db system/version will be checked.
 
+A backup taken offline (C<--no-online>) has no WAL position and needs no WAL
+archive to be restored: this service does not look at it.
+
 =cut
 
 # Tell why an archived WAL segment is left out of the check: it was archived
@@ -1499,10 +1502,13 @@ sub check_wal_archives {
     return critical( $me, ['database mismatch across repos'] ) if database_mismatch(%latest_db);
 
     # Only look at the archives and at the backups (ordered by backup-timestamp-stop) of the latest PG
-    # system/version: there is no backup for it between a stanza-upgrade and the next backup
+    # system/version: there is no backup for it between a stanza-upgrade and the next backup.
+    # A backup taken offline has no WAL position, and needs no WAL segment to be restored: it is left out.
     my ( $archives_dir, $min_wal, $max_wal ) = current_db_archives( $backups_info, \%latest_db );
-    my @backups = grep { $latest_db{ $_->{'database'}->{'repo-key'} }{'id'} == $_->{'database'}->{'id'} }
-        @{ $backups_info->{'backup'} };
+    my @backups = grep {
+        $latest_db{ $_->{'database'}->{'repo-key'} }{'id'} == $_->{'database'}->{'id'}
+            and defined $_->{'archive'}->{'start'}
+    } @{ $backups_info->{'backup'} };
     my ( $oldest_bck, $latest_bck ) = @backups[ 0, -1 ];
 
     # Nothing to check when pgBackRest doesn't report any archive for the current database
