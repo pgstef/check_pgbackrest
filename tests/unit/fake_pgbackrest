@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Fake pgbackrest command used by the unit tests.
+
+check_pgbackrest only ever runs four pgBackRest commands: version, info, repo-ls and repo-get. This script answers
+them from a scenario file (JSON) whose path is in the FAKE_PGBACKREST_SCENARIO environment variable. Scenario files
+are written by unit/scenario.py.
+"""
+
+import json
+import os
+import sys
+
+
+def main():
+    with open(os.environ["FAKE_PGBACKREST_SCENARIO"]) as file:
+        scenario = json.load(file)
+
+    if "FAKE_PGBACKREST_LOG" in os.environ:
+        # One line per command: the arguments, exactly as they were received
+        with open(os.environ["FAKE_PGBACKREST_LOG"], "a") as file:
+            file.write(json.dumps(sys.argv[1:]) + "\n")
+
+    options = {}
+    arguments = []
+
+    for argument in sys.argv[1:]:
+        if argument.startswith("--"):
+            key, _, value = argument[2:].partition("=")
+            options[key] = value
+        else:
+            arguments.append(argument)
+
+    command = arguments[0] if arguments else ""
+    repo = options.get("repo")
+
+    if command in scenario["raw"]:
+        # Something else than the normal answer, to simulate errors
+        output, rc = scenario["raw"][command]
+        print(output)
+        return rc
+
+    if command == "version":
+        if "config" in options:
+            # As pgBackRest does
+            print("P00  ERROR: [031]: option 'config' not valid for command 'version'")
+            return 31
+
+        print(f"pgBackRest {scenario['version']}")
+        return 0
+
+    if command == "info":
+        info = scenario["info"]
+
+        if repo:
+            # Like pgBackRest, only report what belongs to the selected repository
+            for stanza in info:
+                stanza["repo"] = [item for item in stanza["repo"] if str(item["key"]) == repo]
+                for section in ("archive", "backup", "db"):
+                    stanza[section] = [
+                        item
+                        for item in stanza[section]
+                        if str(item.get("database", item).get("repo-key")) == repo
+                    ]
+
+                # The status of the stanza is then the one of that repository
+                for item in stanza["repo"]:
+                    stanza["status"].update(item["status"])
+
+        print(json.dumps(info))
+        return 0
+
+    if command == "repo-ls":
+        prefix = arguments[1].rstrip("/") + "/"
+        listing = {".": {"type": "path"}}
+
+        for path, details in scenario["files"].get(repo, {}).items():
+            if not path.startswith(prefix):
+                continue
+
+            relative = path[len(prefix):]
+            parts = relative.split("/")
+
+            if "recurse" in options:
+                for depth in range(1, len(parts)):
+                    listing["/".join(parts[:depth])] = {"type": "path"}
+                listing[relative] = details
+            elif len(parts) == 1:
+                listing[relative] = details
+            else:
+                listing[parts[0]] = {"type": "path"}
+
+        print(json.dumps(listing))
+        return 0
+
+    if command == "repo-get":
+        content = scenario["content"].get(repo, {}).get(arguments[1])
+
+        if content is None:
+            print(f"ERROR: [055]: unable to open missing file '{arguments[1]}' for read")
+            return 55
+
+        sys.stdout.write(content)
+        return 0
+
+    print(f"ERROR: [031]: fake pgbackrest does not implement '{command}'")
+    return 31
+
+
+if __name__ == "__main__":
+    sys.exit(main())

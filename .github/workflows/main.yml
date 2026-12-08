@@ -1,79 +1,125 @@
 ---
-name: main
+name: tests
 
 on:
   push:
     branches:
       - main
+  pull_request:
+  schedule:
+    # Every Monday: catches changes in the packages and in pgBackRest even when this repository is quiet
+    - cron: '30 4 * * 1'
   workflow_dispatch:
+    inputs:
+      pgbackrest:
+        description: "pgBackRest to test: 'package', or a git URL optionally followed by #branch"
+        default: package
+
+permissions:
+  contents: read
 
 jobs:
-  shared-storage:
-    runs-on: ubuntu-22.04
+  # Fast tests using a fake pgbackrest command
+  unit:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Perl dependencies
+        run: >
+          sudo apt-get update &&
+          sudo apt-get install -y libjson-perl libperl-critic-perl perltidy libdevel-cover-perl libtemplate-perl
+
+      # Rules of .perlcriticrc and layout of .perltidyrc
+      - name: Check the code of the plugin
+        run: |
+          perlcritic check_pgbackrest
+          perltidy --assert-tidy -st check_pgbackrest > /dev/null
+
+      # Fails when a test fails, or when a part of the plugin is not run by the tests
+      - name: Run unit tests with coverage
+        run: python3 tests/run.py unit --coverage
+
+      # The coverage table on the page of the run, and the line by line report to download
+      - name: Show the coverage
+        if: always()
+        run: |
+          if [ -f tests/.coverage/summary.txt ]; then
+            {
+              echo '### Coverage of check_pgbackrest by the unit tests'
+              echo '```'
+              cat tests/.coverage/summary.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: |
+            tests/.coverage/*.html
+            tests/.coverage/*.css
+            tests/.coverage/*.js
+          if-no-files-found: ignore
+
+  # End-to-end tests: each row deploys a primary, a standby and optionally a repository host in docker
+  e2e:
+    runs-on: ubuntu-24.04
+    name: e2e (${{ matrix.name }})
+    continue-on-error: ${{ matrix.allow-failure || false }}
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          - DOCKERI: rockylinux:9
-            DBTYPE: PG
-            DBVERSION: 16
-            CLNAME: ro9pg
-            EXTRA_VARS: "pgbackrest_excpected_release=2.53.1 check_pgbackrest_build=true"
+          - name: el9, s3
+            args: --distro el9 --repos s3
+
+          - name: el10, repo host, posix + s3, Icinga 2
+            args: --distro el10 --repo-host --repos posix,s3 --icinga2
+
+          - name: debian13, repo host, s3 + posix, backups from the standby
+            args: --distro debian13 --repo-host --repos s3,posix --backup-standby
+
+          - name: ubuntu2404, posix + azure
+            args: --distro ubuntu2404 --repos posix,azure
+
+          # check_pgbackrest as currently released in the PGDG repositories, instead of the one of this commit
+          - name: debian13, packaged check_pgbackrest
+            args: --distro debian13 --repo-host --repos posix --plugin package
+
+          - name: el9, packaged check_pgbackrest
+            args: --distro el9 --repos s3 --plugin package
+
+          # pgBackRest development branch: an early warning, which must not block a pull request
+          - name: debian13, pgBackRest integration branch
+            args: >-
+              --distro debian13 --repo-host --repos posix,s3
+              --pgbackrest https://github.com/pgbackrest/pgbackrest.git#integration
+            allow-failure: true
+
+          # Percona Distribution with pg_tde, as released. The other way to archive encrypted WAL (--tde-wal direct)
+          # needs PostgreSQL and pg_tde branches which are not released: it is not run here
+          - name: debian13, percona with pg_tde
+            args: --distro debian13 --flavor percona --tde --repo-host --repos posix,s3
+
+          - name: el9, percona with pg_tde and WAL encryption
+            args: --distro el9 --flavor percona --tde-wal wrapper --repo-host --repos posix,s3
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: check_pgbackrest
-      - uses: shogo82148/actions-setup-perl@v1
 
-      - name: Initial step
-        run: cd ${HOME?} && sh ${GITHUB_WORKSPACE?}/check_pgbackrest/tests/run.sh -i
-
-      - name: Run CI script
+      - name: Deploy the cluster and run end-to-end tests
         env:
-          ARCH: shared-storage
-          CLPATH: /home/runner/clusters
-          CLNAME: ${{ matrix.CLNAME }}
-          DBTYPE: ${{ matrix.DBTYPE }}
-          DBVERSION: ${{ matrix.DBVERSION }}
-          DOCKERI: ${{ matrix.DOCKERI }}
-          EXTRA_VARS: ${{ matrix.EXTRA_VARS }}
-          RUN_ARGS:
-          ACTIVITY: true
-        run: cd ${HOME?} && sh ${GITHUB_WORKSPACE?}/check_pgbackrest/tests/ci.sh
+          ARGS: ${{ matrix.args }}
+          PGBACKREST: ${{ inputs.pgbackrest }}
+        run: |
+          # A pgBackRest source given when starting the workflow manually applies to every row
+          if [ -n "$PGBACKREST" ] && [ "$PGBACKREST" != "package" ]; then
+            ARGS="$ARGS --pgbackrest $PGBACKREST"
+          fi
 
-  with-repo-host:
-    runs-on: ubuntu-22.04
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - DOCKERI: ubuntu:22.04
-            DBTYPE: PG
-            DBVERSION: 16
-            CLNAME: u22pg
-            EXTRA_VARS: "pgbackrest_excpected_release=2.53.1 check_pgbackrest_build=true"
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: check_pgbackrest
-      - uses: shogo82148/actions-setup-perl@v1
-
-      - name: Initial step
-        run: cd ${HOME?} && sh ${GITHUB_WORKSPACE?}/check_pgbackrest/tests/run.sh -i
-
-      - name: Run CI script
-        env:
-          ARCH: with-repo-host
-          CLPATH: /home/runner/clusters
-          CLNAME: ${{ matrix.CLNAME }}
-          DBTYPE: ${{ matrix.DBTYPE }}
-          DBVERSION: ${{ matrix.DBVERSION }}
-          DOCKERI: ${{ matrix.DOCKERI }}
-          EXTRA_VARS: ${{ matrix.EXTRA_VARS }}
-          RUN_ARGS:
-          ACTIVITY: true
-        run: cd ${HOME?} && sh ${GITHUB_WORKSPACE?}/check_pgbackrest/tests/ci.sh
+          python3 tests/run.py all $ARGS
