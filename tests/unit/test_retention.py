@@ -139,3 +139,83 @@ class RetentionTest(PluginTestCase):
             "CRITICAL",
             "repo2: no backup for the current database",
         )
+
+
+class OrphanedBackupsTest(PluginTestCase):
+    """--orphans: the backup directories of a repository which `pgbackrest info` does not report."""
+
+    def scenario(self):
+        """Two backups in the first repository, taken 2 hours and 1 hour ago, and one in the second, 30 minutes ago."""
+        scenario = Scenario(repos=(1, 2))
+
+        for repo in scenario.repos:
+            scenario.add_archives(timeline=1, first=10, last=30, repo=repo)
+            # What every repository holds next to the directories of its backups
+            scenario.files[str(repo)]["backup/demo/backup.info"] = {"type": "file", "size": 1024, "time": scenario.now}
+            scenario.files[str(repo)]["backup/demo/backup.history/2026/a"] = {"type": "file", "size": 1, "time": 0}
+
+        scenario.add_backup("full", start=10, stop=10, age=7200, repo=1)
+        scenario.add_backup("incr", start=12, stop=12, age=3600, repo=1)
+        scenario.add_backup("full", start=14, stop=14, age=1800, repo=2)
+        return scenario
+
+    def test_expired_backup_left_in_a_repository(self):
+        """The directory is reported for its repository, and only when asked for."""
+        scenario = self.scenario()
+        orphan = scenario.add_backup_directory("full", age=86400, repo=2)
+        message = f"repo2: backup {orphan} is not known to pgBackRest"
+
+        self.assertStatus(self.check(scenario, "--service=retention"), "OK")
+        self.assertStatus(self.check(scenario, "--service=retention", "--orphans"), "WARNING", message)
+        self.assertStatus(self.check(scenario, "--service=retention", "--orphans", "--repo=1"), "OK")
+        self.assertStatus(self.check(scenario, "--service=retention", "--orphans", "--repo=2"), "WARNING", message)
+
+    def test_backup_known_in_another_repository(self):
+        """Each repository is compared with its own backups: labels can be the same in two repositories."""
+        scenario = self.scenario()
+        orphan = scenario.add_backup_directory("full", age=7200, repo=2)
+        self.assertEqual(orphan, scenario.backups[0]["label"])
+
+        result = self.check(scenario, "--service=retention", "--orphans")
+        self.assertStatus(result, "WARNING", f"repo2: backup {orphan} is not known to pgBackRest")
+        self.assertNotIn("repo1", result.message)
+
+    def test_several_directories(self):
+        scenario = self.scenario()
+        full = scenario.add_backup_directory("full", age=86400, repo=1)
+        incr = f"{full}_20251231-180000I"
+        scenario.files["1"][f"backup/demo/{incr}/backup.manifest"] = {"type": "file", "size": 1, "time": 0}
+
+        result = self.check(scenario, "--service=retention", "--orphans")
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(
+            result.message,
+            f"repo1: backup {full} is not known to pgBackRest, repo1: backup {incr} is not known to pgBackRest",
+        )
+
+    def test_directory_newer_than_the_latest_backup(self):
+        """pgBackRest keeps the latest directory when it does not know it: a running backup, or one to resume."""
+        for backup_type in ("full", "incr"):
+            with self.subTest(backup_type=backup_type):
+                scenario = self.scenario()
+                scenario.add_backup_directory(backup_type, age=60, repo=1)
+
+                self.assertStatus(self.check(scenario, "--service=retention", "--orphans"), "OK")
+
+    def test_backup_or_expire_running(self):
+        """Nothing is reported while the lock is held: expire may be removing the directory right now."""
+        scenario = self.scenario()
+        scenario.add_backup_directory("full", age=86400, repo=1)
+        scenario.backup_lock = {"held": True}
+
+        result = self.check(scenario, "--service=retention", "--orphans")
+        self.assertStatus(result, "OK", "backups policy checks ok, backup or expire in progress")
+
+    def test_alert_first(self):
+        """A CRITICAL result is not turned into a WARNING one, and does not tell about these directories."""
+        scenario = self.scenario()
+        scenario.add_backup_directory("full", age=86400, repo=1)
+
+        result = self.check(scenario, "--service=retention", "--orphans", "--retention-full=5")
+        self.assertStatus(result, "CRITICAL", "not enough full backups")
+        self.assertNotIn("not known", result.message)

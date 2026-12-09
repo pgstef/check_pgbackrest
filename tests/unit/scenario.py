@@ -112,6 +112,32 @@ class Scenario:
         self.files[str(repo)][path] = {"type": "file", "size": 64, "time": self.now - 60}
         self.content[str(repo)][path] = "".join(lines)
 
+    def fulls(self, repo):
+        return [
+            backup for backup in self.backups if backup["type"] == "full" and backup["database"]["repo-key"] == repo
+        ]
+
+    def label(self, backup_type, age, repo):
+        """The label pgBackRest gives to a backup which ended `age` seconds ago."""
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.now - age))
+
+        if backup_type == "full":
+            return f"{stamp}F"
+
+        return f"{self.fulls(repo)[-1]['label']}_{stamp}{'D' if backup_type == 'diff' else 'I'}"
+
+    def add_backup_directory(self, backup_type, age, repo=1):
+        """Add the directory of a backup which `pgbackrest info` does not report, and return its label.
+
+        This is what an expired backup which could not be removed leaves in a repository, and also what a running
+        backup, or an interrupted one, looks like.
+        """
+        label = self.label(backup_type, age, repo)
+        path = f"backup/{self.stanza}/{label}/backup.manifest.copy"
+        self.files[str(repo)][path] = {"type": "file", "size": 2048, "time": self.now - age}
+
+        return label
+
     def add_backup(
         self, backup_type, start, stop, timeline=1, age=3600, duration=10, repo=1, error=False, in_repo=True
     ):
@@ -123,15 +149,8 @@ class Scenario:
         As PostgreSQL does at the end of a backup, the backup history file, named after the segment where the backup
         started, is archived in every repository.
         """
-        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.now - age))
-        fulls = [
-            backup for backup in self.backups if backup["type"] == "full" and backup["database"]["repo-key"] == repo
-        ]
-
-        if backup_type == "full":
-            label = f"{stamp}F"
-        else:
-            label = f"{fulls[-1]['label']}_{stamp}{'D' if backup_type == 'diff' else 'I'}"
+        fulls = self.fulls(repo)
+        label = self.label(backup_type, age, repo)
 
         self.backups.append(
             {

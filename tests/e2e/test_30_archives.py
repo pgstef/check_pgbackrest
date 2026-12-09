@@ -70,6 +70,22 @@ class ArchivesTest(ClusterTestCase):
         else:
             self.assertStatus(result, "OK")
 
+    def test_orphans(self):
+        """With --orphans, WAL segments older than the oldest backup are reported.
+
+        A new stanza has some: pgBackRest keeps what was archived before the first backup until its archives expire.
+        """
+        if self.plugin_version() < (2, 5):
+            self.skipTest("--orphans came with check_pgbackrest 2.5")
+
+        result = self.check("--service=archives", "--orphans", *self.repo1)
+        oldest_start = min(backup["archive"]["start"] for backup in self.backups(repo=1, current=True))
+
+        if self.archive_info()["min"] < oldest_start:
+            self.assertStatus(result, "WARNING", "repo1: WAL archives older than the oldest backup")
+        else:
+            self.assertStatus(result, "OK")
+
     def test_ignore_archived_before(self):
         # Everything was archived more than a second ago
         time.sleep(2)
