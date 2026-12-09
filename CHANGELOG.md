@@ -53,6 +53,10 @@ Changelog
   pgBackRest does not support anymore. It was applied to a stanza whose history
   started with such a version, where a missing segment `FF` of the current
   database went unnoticed.
+  - Check the intervals given to the options when the plugin starts: a
+  malformed one, eg. `--retention-age=abc`, is answered as the other wrong
+  options are, with a `FATAL` message followed by the usage and the exit code
+  127. The exit code was 255, with a message printed once pgBackRest had run.
   - Check the `--wal-segsize` value: as for PostgreSQL, it must be a power of
   two between 1MB and 1GB, with the b, k, m or g units. Other values ended in
   Perl errors, or were accepted and gave wrong results.

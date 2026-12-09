@@ -691,8 +691,22 @@ class FatalMessagesTest(MessageTestCase):
         self.assertFatal(result, 127, 'FATAL: unrecognized output format "xml" (see "--output")\n')
 
     def test_malformed_interval(self):
-        result = self.check(common(), "--service=retention", "--retention-age=abc")
-        self.assertFatal(result, 255, "Malformed interval: «abc»!\nAuthorized unit are: dD, hH, mM, sS.\n", usage=False)
+        """Every option taking an interval refuses anything else, before pgBackRest is run."""
+        options = {
+            "retention": ("retention-age", "retention-age-to-full", "retention-age-to-oldest"),
+            "archives": ("ignore-archived-after", "ignore-archived-before", "latest-archive-age-alert"),
+        }
+
+        for service, names in options.items():
+            for name in names:
+                for value in ("abc", " ", "1w", "1.5h", "-1h", "h"):
+                    with self.subTest(option=name, value=value):
+                        result = self.check(common(), f"--service={service}", f"--{name}={value}")
+                        self.assertFatal(
+                            result,
+                            127,
+                            f'FATAL: "{name}" must be an interval with the s, m, h or d units (eg. 1h30m).\n',
+                        )
 
     def test_wal_segment_size(self):
         """PostgreSQL only accepts a power of two between 1MB and 1GB for its WAL segments."""

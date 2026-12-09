@@ -491,16 +491,12 @@ sub to_interval_output_dependent {
     return "${val}s";
 }
 
-# Return a duration in seconds from an interval (with units).
+# Return a duration in seconds from an interval (with units), which
+# check_arguments() made sure is one.
 sub get_time {
     my $str_time = lc( shift() );
     my $ts       = 0;
     my %seconds  = ( 's' => 1, 'm' => 60, 'h' => 3600, 'd' => 86400 );
-
-    die( "Malformed interval: «$str_time»!\n" . "Authorized unit are: dD, hH, mM, sS.\n" )
-        unless is_time($str_time);
-
-    # No bad units should exist after this line!
 
     # A value without unit is in seconds
     while ( $str_time =~ /([0-9]+)\s*([smhd]?)/gx ) {
@@ -1724,6 +1720,17 @@ sub check_arguments {
         if $args{'target-version'}
         and $service ne 'check_pgb_version'
         and $service ne 'pgbackrest_version';
+
+    # Check the intervals
+    my @intervals = qw(
+        retention-age retention-age-to-full retention-age-to-oldest
+        ignore-archived-after ignore-archived-before latest-archive-age-alert
+    );
+
+    foreach my $option (@intervals) {
+        usage_error("\"$option\" must be an interval with the s, m, h or d units (eg. 1h30m).")
+            if defined $args{$option} and not is_time( $args{$option} );
+    }
 
     # Check the WAL segment size
     usage_error('"wal-segsize" must be a power of two between 1MB and 1GB.')
