@@ -72,6 +72,8 @@ jobs:
     runs-on: ubuntu-24.04
     name: e2e (${{ matrix.name }})
     continue-on-error: ${{ matrix.allow-failure || false }}
+    # A row takes about five minutes: a command which never ends would otherwise run for six hours
+    timeout-minutes: 30
 
     strategy:
       fail-fast: false
