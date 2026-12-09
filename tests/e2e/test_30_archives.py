@@ -78,8 +78,9 @@ class ArchivesTest(ClusterTestCase):
         self.assertStatus(result, "UNKNOWN", "no archived WAL found")
 
     def test_ignore_archived_after(self):
-        # Everything was archived less than an hour ago
-        result = self.check("--service=archives", "--ignore-archived-after=1h", *self.repo1)
+        # Every segment the service looks at was archived after the oldest backup started
+        age = int(time.time()) - self.backups(repo=1)[0]["timestamp"]["start"] + 3600
+        result = self.check("--service=archives", f"--ignore-archived-after={age}s", *self.repo1)
 
         self.assertStatus(result, "UNKNOWN", "no archived WAL found")
 

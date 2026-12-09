@@ -230,6 +230,9 @@ def command_all(options):
     cluster = Cluster(config_from_options(options))
     success = False
 
+    # Before the "try": a cluster which is already there is not the one of this run, and is left in place
+    cluster.check_new()
+
     try:
         cluster.up()
         options.pattern = ALL_TESTS

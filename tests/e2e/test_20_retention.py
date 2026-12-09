@@ -40,9 +40,17 @@ class RetentionTest(ClusterTestCase):
         """The option a message names as the one which raised the alert, since check_pgbackrest 2.5."""
         return f" (--{name})" if self.plugin_version() >= (2, 5) else ""
 
+    def older_than(self, backup):
+        """An interval one hour longer than the age of a backup: the cluster may have been deployed long ago."""
+        return f"{int(time.time()) - backup['timestamp']['stop'] + 3600}s"
+
     def test_backup_age(self):
-        self.assertStatus(self.check("--service=retention", "--retention-age=1h", *self.repo1), "OK")
-        self.assertStatus(self.check("--service=retention", "--retention-age-to-full=1h", *self.repo1), "OK")
+        backups = self.backups(repo=1)
+        latest_full = [backup for backup in backups if backup["type"] == "full"][-1]
+        age, to_full = self.older_than(backups[-1]), self.older_than(latest_full)
+
+        self.assertStatus(self.check("--service=retention", f"--retention-age={age}", *self.repo1), "OK")
+        self.assertStatus(self.check("--service=retention", f"--retention-age-to-full={to_full}", *self.repo1), "OK")
 
         # Let the backups get older than the limit
         time.sleep(2)
@@ -56,8 +64,10 @@ class RetentionTest(ClusterTestCase):
         )
 
     def test_oldest_backup_age(self):
+        to_oldest = self.older_than(self.backups(repo=1)[0])
+
         self.assertStatus(
-            self.check("--service=retention", "--retention-age-to-oldest=1h", *self.repo1),
+            self.check("--service=retention", f"--retention-age-to-oldest={to_oldest}", *self.repo1),
             "CRITICAL",
             f"backups are too young{self.option('retention-age-to-oldest')}",
         )

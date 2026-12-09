@@ -247,8 +247,8 @@ class Cluster:
     # ------------------------------------------------------------------------------------------------------------------
     # Deployment
     # ------------------------------------------------------------------------------------------------------------------
-    def up(self):
-        """Build the image and deploy the whole cluster."""
+    def check_new(self):
+        """Refuse options which do not go together, and a cluster which is already deployed."""
         self.config.validate()
 
         if docker.exists("network", self.network):
@@ -257,6 +257,9 @@ class Cluster:
                 f" --name {self.config.name}"
             )
 
+    def up(self):
+        """Build the image and deploy the whole cluster."""
+        self.check_new()
         images.build(self.config)
 
         # Saved first so that `run.py down` can clean up after a failed deployment
