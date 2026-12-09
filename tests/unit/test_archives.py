@@ -195,6 +195,24 @@ class ArchivesTest(PluginTestCase):
         self.assertStatus(result, "WARNING", "min WAL is not the oldest archive")
         self.assertEqual(result.perfdata["num_unique_archives"], "15")
 
+    def test_repository_without_archive(self):
+        """A repository without any WAL segment does not hide the archives of the other ones.
+
+        pgBackRest reports it with null as oldest and latest segments.
+        """
+        for empty, other in ((2, 1), (1, 2)):
+            with self.subTest(empty=empty):
+                scenario = Scenario(repos=(1, 2))
+                scenario.add_archives(timeline=1, first=10, last=20, repo=other)
+                scenario.add_backup("full", start=10, stop=10, repo=other)
+                scenario.add_backup("full", start=12, stop=12, repo=empty)
+
+                self.assertStatus(self.check(scenario, "--service=archives"), "OK", "11 unique WAL archived")
+                self.assertStatus(self.check(scenario, "--service=archives", f"--repo={other}"), "OK")
+                self.assertStatus(
+                    self.check(scenario, "--service=archives", f"--repo={empty}"), "UNKNOWN", "no archived WAL found"
+                )
+
     def test_archives_size(self):
         """archives_size adds up the size of the archived WAL segments, each one counted once.
 
@@ -489,6 +507,22 @@ class TimelineTest(PluginTestCase):
         scenario.raw["repo-get"] = ("ERROR: [055]: unable to open missing file '00000002.history' for read", 55)
 
         self.assertStatus(self.check(scenario, "--service=archives"), "OK", "11 unique WAL archived")
+
+    def test_ignore_archived_after_a_timeline_switch(self):
+        """The ignored period can hold a timeline switch and the latest backup: the check ends before them."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=1, first=10, last=20, age=7200)
+        scenario.add_backup("full", start=10, stop=10, age=7200)
+        scenario.add_archives(timeline=2, first=20, last=25, age=60)
+        scenario.add_history(timeline=2, switches=[(1, 20)])
+        scenario.add_backup("full", start=22, stop=22, timeline=2, age=30)
+
+        self.assertStatus(self.check(scenario, "--service=archives"), "OK", "17 unique WAL archived")
+
+        result = self.check(scenario, "--service=archives", "--ignore-archived-after=10m", "--output=json")
+        self.assertStatus(result, "OK")
+        self.assertEqual(result.json[0]["long_message"]["max_wal"], scenario.wal(1, 20))
+        self.assertEqual(result.json[0]["long_message"]["num_unique_archives"], "11")
 
     def test_missing_after_a_timeline_switch(self):
         scenario = self.scenario()

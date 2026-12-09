@@ -1342,6 +1342,9 @@ sub current_db_archives {
             next;
         }
 
+        # pgBackRest gives no range for a repository which holds no WAL segment of the current database
+        next unless defined $line->{'min'};
+
         $archives_dir{$repo_key} = "archive/" . $args{'stanza'} . "/" . $line->{'id'};
         $min_wal                 = $line->{'min'} if ( not $min_wal or $line->{'min'} lt $min_wal );
         $max_wal                 = $line->{'max'} if ( not $max_wal or $line->{'max'} gt $max_wal );
@@ -1396,7 +1399,11 @@ sub check_timelines {
     unshift @timeline_checks, [ 'latest backup', $latest_bck->{'archive'}->{'stop'} ]  if $latest_bck;
 
     foreach my $timeline_check (@timeline_checks) {
-        my ( $what,     $wal )    = @{$timeline_check};
+        my ( $what, $wal ) = @{$timeline_check};
+
+        # With --ignore-archived-after the check may end before a timeline switch, and before the latest backup
+        next if hex( substr( $wal, 0, 8 ) ) > $end_tl;
+
         my ( $timeline, $reason ) = check_timeline_path( $wal, $max_wal, $timeline_end );
         next unless $reason;
 

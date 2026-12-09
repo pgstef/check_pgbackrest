@@ -201,8 +201,9 @@ class Scenario:
                     if path.startswith(f"archive/{self.stanza}/{archive_id}/")
                     and re.search(r"/[0-9A-F]{24}-[0-9a-f]{40}[^/]*$", path)
                 )
-                if names:
-                    first, last = names[0], names[-1]
+                # pgBackRest gives the current database even without any WAL segment, with null as range
+                if names or db_id == self.db_id:
+                    first, last = (names[0], names[-1]) if names else (None, None)
 
                     if db_id == self.db_id:
                         first, last = self.archive_range.get(repo, (first, last))

@@ -28,7 +28,8 @@ Changelog
   the next backup: the backups of the previous database can't be used to
   restore the current one.
   - Fix Perl warnings about uninitialized values in the archives service, when
-  no archived WAL is found or when there is no backup for the current database.
+  no archived WAL is found, in the stanza or in one of its repositories, or
+  when there is no backup for the current database.
   - When a pgBackRest command fails, the services now end with the `UNKNOWN`
   status and the error message of pgBackRest, printed on the standard output
   in the chosen output format. The exit code used to be the one of a `WARNING`
