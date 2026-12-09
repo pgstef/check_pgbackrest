@@ -3,8 +3,134 @@ Changelog
 
 2024-XX-XX v2.5:
 
-  - ...
-  - ...
+  - Only support pgBackRest **2.55.0** and above. All the supported versions
+  now have three numbers, and so must the `--target-version` given to the
+  `pgbackrest_version` service (eg. `2.55.0`).
+  - Fix the archives service which took the backup history files (`.backup`)
+  for WAL segments. A missing WAL segment where a backup started was not
+  detected, and `--ignore-archived-before` could wrongly report missing
+  archives when a backup ended in the checked period. (Reported by Ozano Neto)
+  - Use `--wal-segsize` to find the boundary WAL of a timeline switch in the
+  history files. It was computed for 16MB segments, leading to an endless WAL
+  archives check with other segment sizes. (Reported and fix suggested by
+  vsuchard)
+  - Compare the pgBackRest version with the minimum supported one number by
+  number. Versions were compared as text, so that pgBackRest `2.100.0` would
+  have been refused as too old.
+  - Fix the comparison of the databases across repositories in the archives
+  service. Repository keys which do not follow each other (eg. `repo1` and
+  `repo3`) raised a false "database mismatch across repos" alert, and
+  repositories with a key of two digits were not always compared.
+  - Fix the detection of the current database of a stanza once its history
+  holds ten of them: the tenth one was ignored.
+  - The retention service now fails when a repository holds no backup for the
+  current database, for example after a successful `stanza-upgrade` and before
+  the next backup: the backups of the previous database can't be used to
+  restore the current one.
+  - Fix Perl warnings about uninitialized values in the archives service, when
+  no archived WAL is found, in the stanza or in one of its repositories, or
+  when there is no backup for the current database.
+  - When a pgBackRest command fails, the services now end with the `UNKNOWN`
+  status and the error message of pgBackRest, printed on the standard output
+  in the chosen output format. The exit code used to be the one of a `WARNING`
+  or an arbitrary one, with a message on the standard error only, such as the
+  misleading "pgBackRest output was not valid JSON" when run as root: since
+  version 2.59.0, pgBackRest refuses to run as root unless its `allow-root`
+  option is set. The plugin has to be executed by the user running pgBackRest,
+  or by another one, like the monitoring user, with `--prefix` (eg.
+  `--prefix="sudo -u postgres"`).
+  - The services also end with the `UNKNOWN` status, rather than with a
+  message on the standard error and an arbitrary exit code, when pgBackRest is
+  older than the oldest supported version, when the
+  `--max-archives-check-number` limit is exceeded and when the plugin is
+  terminated by a signal.
+  - Fix the intervals holding a zero, eg. `0h 90m` or `1h0m30s`: what
+  followed the zero was ignored, `--retention-age="0h 90m"` meaning 0 second.
+  - Write the intervals with the largest units possible: `1h` rather than
+  `60m`, `1d` rather than `24h`, `1h1m` rather than `1h60s`, and `1w` rather
+  than `7d` followed by a space.
+  - Remove the WAL segments arithmetic of PostgreSQL 9.2 and older, which
+  pgBackRest does not support anymore. It was applied to a stanza whose history
+  started with such a version, where a missing segment `FF` of the current
+  database went unnoticed.
+  - Check the intervals given to the options when the plugin starts: a
+  malformed one, eg. `--retention-age=abc`, is answered as the other wrong
+  options are, with a `FATAL` message followed by the usage and the exit code
+  127. The exit code was 255, with a message printed once pgBackRest had run.
+  - Check the `--wal-segsize` value: as for PostgreSQL, it must be a power of
+  two between 1MB and 1GB, with the b, k, m or g units. Other values ended in
+  Perl errors, or were accepted and gave wrong results.
+  - Ignore the log messages pgBackRest prints before its output, eg. the
+  warning about an invalid option in its configuration file.
+  - Fix the `pgbackrest_version` service when `--config` is used: the option
+  is not valid for `pgbackrest version`, and is not passed to it anymore.
+  - The alert messages of the retention service now name the option which
+  raised them, eg. `backups are too old (--retention-age)`. Monitoring rules
+  matching the previous text have to be adapted. (Contributed by Christophe
+  Courtois)
+  - The archives service now detects when the highest timeline found in the
+  repository forked before the backups, which go on on the previous timeline.
+  This happens when another instance archives to the same repository, eg.
+  after a restore. It fails early with "latest backup is on timeline 2, but WAL
+  archives exist on timeline 3 which forked before it", rather than looking for
+  the end of the timeline until all the memory is used, or leaving out the WAL
+  segments needed by the latest backup.
+  - Follow the ancestors of the latest timeline as listed in its history file,
+  rather than expecting timeline ids to follow each other: a timeline 4 coming
+  from timeline 2 raised a false "00000003 boundary WAL not determined" alert.
+  - Fix the retention and archives services, which were `OK` when the current
+  database was not the same in every repository, eg. when `stanza-upgrade` did
+  not reach one of them: pgBackRest then reports the stanza in error
+  ("database mismatch across repos") and each repository as ok. The error of
+  the stanza is now reported as `CRITICAL` when no repository is in error.
+  - Escape the messages in the output: in the `nagios` and `nagios_strict`
+  formats a message is written on one line and a `|`, which starts the
+  performance data, is replaced by a space; in the `prtg` format `&`, `<` and
+  `>` are escaped. These characters can be found in the error messages of
+  pgBackRest.
+  - Check that the `--max-archives-check-number` value is a number: anything
+  else gave a Perl warning and a wrong "limit exceeded" answer.
+  - Quote the values used in the pgBackRest commands: the stanza name, the
+  configuration file and the repository given to the plugin, and the names of
+  the files found in a repository. With characters meaning something to a
+  shell, a part of such a value could be run as a command. The `--prefix` and
+  `--command` values are still used as they are given.
+  - Remove the Perl modules which were loaded without being used: JSON is the
+  only module needed which does not come with Perl, and Data::Dumper is not
+  required anymore. The directory of the plugin is no longer added to `PATH`.
+  - Fix `--help` where `perldoc` is not installed, eg. on Debian and Ubuntu
+  without the `perl-doc` package: the source code of the plugin was printed
+  instead of its documentation. The plugin doesn't call `perldoc` anymore.
+  - The `--debug` messages are now printed on the standard error. They were
+  mixed with the result of the service on the standard output, which was not
+  valid JSON or XML anymore with `--output=json` or `--output=prtg`.
+  - Read the repositories in the order of their keys in the archives service.
+  The order changed from one run to the next: so did the repository where a
+  WAL archive found in several of them was taken, and with it the age of the
+  latest archive.
+  - New performance data in the retention service: the duration of the latest
+  backup (`latest_bck_duration`), the size of the database it saved
+  (`latest_bck_db_size`), the size of what it had to copy (`latest_bck_size`)
+  and the space it uses in the repository (`latest_bck_repo_size`), as well as
+  the space used by all the backups (`backups_repo_size`).
+  - New performance data in the archives service: the space used in the
+  repository by the WAL archives found (`archives_size`).
+  - The retention service tells when a backup is running: the message of an
+  `OK` result ends with `backup in progress (42%)`, and the percentage already
+  copied is added to the performance data (`backup_progress`). The status of
+  the service is never changed by it. The message is `backup or expire in
+  progress` when pgBackRest gives no progress.
+  - Sizes are given in bytes in the `nagios`, `nagios_strict` and `prtg` output
+  formats (eg. `1536B`), and with larger units in the `human` and `json` ones
+  (eg. `1.5KB`), as durations already are.
+  - Fix the archives service when the stanza holds a backup taken offline
+  (`--no-online`): such a backup has no WAL position, which raised a false
+  "wrong sequence, 1 missing file(s)" alert and Perl warnings. Offline backups
+  are now left out of the WAL archives check.
+  - Follow the rules of PRTG for the message of the `prtg` output format: a
+  `#`, where PRTG clips a message, is replaced by a space, and a message longer
+  than the 2000 characters PRTG takes is cut. The documentation now describes
+  this output format.
 
 2024-07-05 v2.4:
 

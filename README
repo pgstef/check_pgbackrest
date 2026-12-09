@@ -7,8 +7,27 @@ SYNOPSIS
       check_pgbackrest [--help]
 
 DESCRIPTION
-    check_pgbackrest is designed to monitor pgBackRest (2.52 and above)
+    check_pgbackrest is designed to monitor pgBackRest (2.55.0 and above)
     backups from Nagios.
+
+    The plugin gets its information from pgBackRest commands ("info",
+    "repo-ls", "repo-get" and "version"), which have to be run by the user
+    running pgBackRest: usually "postgres" on a database host and
+    "pgbackrest" on a repository host. Either the plugin is executed by that
+    user, or it is executed by another one, like the monitoring user, and
+    "--prefix" tells how to run the commands as the pgBackRest user (eg:
+    "sudo -u postgres").
+
+    Since version 2.59.0, pgBackRest refuses to run the first three commands
+    as root, unless its "allow-root" option is set: without "--prefix", a
+    plugin executed by root ends with the "UNKNOWN" status and the error
+    message of pgBackRest.
+
+    A service ends with the "UNKNOWN" status when it can't be completed:
+    when a pgBackRest command fails (its error message is reported), when
+    pgBackRest is older than the oldest supported version, when the
+    "--max-archives-check-number" limit is exceeded, or when the plugin is
+    terminated by a signal.
 
     -s, --service SERVICE
         The Nagios service to run. See section SERVICES for a description of
@@ -33,6 +52,23 @@ DESCRIPTION
         The "nagios_strict" output format will filter out unsupported types
         of values from the performance data.
 
+        Durations are given in seconds and sizes in bytes in the "nagios",
+        "nagios_strict" and "prtg" output formats. The "human" and "json"
+        ones use larger units (eg. "1h30m", "22.8MB", the factor between
+        size units being 1024).
+
+        The "prtg" output format is the XML read by the "EXE/Script
+        Advanced" and "SSH Script Advanced" sensors of PRTG. The status of
+        the service is the value of the "status" channel (0 for OK, 1 for
+        WARNING, 2 for CRITICAL and 3 for UNKNOWN), which comes with limits:
+        the sensor is in the Warning status above 0, and in the Down status
+        above 1. PRTG reads these limits when it creates the channel, and
+        they can be changed in its settings afterwards. Each number of the
+        performance data is a channel, and the other values are added to the
+        message of the sensor. PRTG clips a message at a "#" and does not
+        take more than 2000 characters: a "#" is replaced by a space, and a
+        longer message is cut.
+
     -C, --command FILE
         pgBackRest executable file (default: "pgbackrest").
 
@@ -40,14 +76,23 @@ DESCRIPTION
         pgBackRest configuration file.
 
     -P, --prefix COMMAND
-        Some prefix command to execute the pgBackRest info command (eg:
-        "sudo -iu postgres").
+        Some prefix command to execute the pgBackRest commands, when the
+        plugin is executed by another user than the one running pgBackRest,
+        like the monitoring user (eg: "sudo -u postgres"). The install notes
+        give the "sudo" rule it needs.
+
+        The prefix and the pgBackRest executable are used as they are given
+        to build the commands. The other values (stanza, configuration file,
+        repository, and the names of the files found in a repository) are
+        passed to pgBackRest as they are, whatever characters they hold:
+        they are quoted when a shell runs the command.
 
     -l, --list
         List available services.
 
     --debug
-        Print some debug messages.
+        Print some debug messages on the standard error: the standard output
+        only holds the result of the service, in the chosen output format.
 
     -V, --version
         Print version and exit.
@@ -77,9 +122,32 @@ DESCRIPTION
         Fail when the oldest backup is newer than the
         "--retention-age-to-oldest" argument.
 
+        Fail when a repository holds no backup of the current database, for
+        example after a successful "stanza-upgrade" and before the next
+        backup: the backups of the previous database can't be used to
+        restore the current one.
+
         The following units are accepted (not case sensitive): s (second), m
         (minute), h (hour), d (day). You can use more than one unit per
         given value.
+
+        The performance data tell how long the latest backup took
+        ("latest_bck_duration"), the size of the database it saved
+        ("latest_bck_db_size"), the size of what it had to copy
+        ("latest_bck_size") and the space it uses in the repository
+        ("latest_bck_repo_size"), as well as the space used by all the
+        backups ("backups_repo_size"). Without the "--repo" argument, the
+        backups of all the repositories are added up.
+
+        While a backup is running, the message of an "OK" result ends with
+        "backup in progress" and the percentage already copied, which is
+        also given as performance data ("backup_progress"). It never changes
+        the status of the service. The message is "backup or expire in
+        progress" when pgBackRest gives no progress: a backup which is
+        starting and the "expire" command hold the same lock. That lock is a
+        file on the host taking the backup: a backup in progress is only
+        seen from that host, and from the hosts which reach the repository
+        through it (repository host).
 
         Arguments are not mandatory to only show some information.
 
@@ -87,14 +155,13 @@ DESCRIPTION
         Check if all archived WALs exist between the oldest and the latest
         WAL needed for the recovery.
 
-        Use the "--wal-segsize" argument to set the WAL segment size.
+        Use the "--wal-segsize" argument to set the WAL segment size
+        (default: "16MB"). As for PostgreSQL, it must be a power of two
+        between "1MB" and "1GB".
 
         The following units are accepted (not case sensitive): b (Byte), k
-        (KB), m (MB), g (GB), t (TB), p (PB), e (EB) or Z (ZB). Only
-        integers are accepted. Eg. "1.5MB" will be refused, use "1500kB".
-
-        The factor between units is 1024 bytes. Eg. "1g = 1G =
-        1024*1024*1024."
+        (KB), m (MB) or g (GB). The factor between units is 1024 bytes. Eg.
+        "1g = 1G = 1024*1024*1024."
 
         Use the "--ignore-archived-before" argument to ignore the archived
         WALs generated before the provided interval. Used to only check the
@@ -111,6 +178,11 @@ DESCRIPTION
         unit per given value. If not set, the last unit is in seconds. Eg.
         "1h 55m 6" = "1h55m6s".
 
+        The performance data give the number of WAL archives found
+        ("num_unique_archives") and the space they use in the repository
+        ("archives_size"). An archive found in several repositories counts
+        once.
+
         All the missing archives are only shown in the "--debug" mode.
 
         Use "--list-archives" in addition with "--debug" to print the list
@@ -126,14 +198,24 @@ DESCRIPTION
         Use the "--extended-check" argument to force a full check of the
         found archives and raise warnings in case of inconsistencies.
 
-        When WAL archives on different timelines are found, .history files
-        are parsed to find the switch point and define the boundary WAL.
+        When WAL archives on different timelines are found, the history file
+        of the latest timeline is parsed to find its ancestors and the WAL
+        segment where each of them ended (the boundary WAL).
 
-        Use the "--max-archives-check-number" to prevent infinite WAL
-        archives check when boundary WAL can't be defined properly.
+        Fail when the backups are not on the latest timeline or on its
+        ancestors, before the point where they ended: WAL archives then
+        exist on a timeline which forked before the backups, for example
+        when another instance archives to the same repository after a
+        restore.
+
+        Use the "--max-archives-check-number" to limit the number of WAL
+        archives to check.
 
         In case of pgBackRest db history change (after a successful
         stanza-upgrade), only the latest db system/version will be checked.
+
+        A backup taken offline ("--no-online") has no WAL position and needs
+        no WAL archive to be restored: this service does not look at it.
 
     check_pgb_version
         Check if this script is running a given version.
@@ -161,5 +243,5 @@ AUTHORS
 
     Logo: Damien Cazeils (www.damiencazeils.com).
 
-    Copyright: (c) 2018-2020, Dalibo / 2020-2024, Stefan Fercot.
+    Copyright: (c) 2018-2020, Dalibo / 2020-2026, Stefan Fercot.
 

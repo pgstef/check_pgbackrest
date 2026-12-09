@@ -1,6 +1,8 @@
-.vagrant/
-vagrant.yml
-tests/validation.sh
-tests/validation.log
-tests/test.sh
-tests/plugins/lookup/__pycache__/
+# Python byte code
+__pycache__/
+
+# State of the test clusters deployed with tests/run.py
+tests/.clusters/
+
+# Coverage database and report written by tests/run.py unit --coverage
+tests/.coverage/

@@ -1,0 +1,14 @@
+# Layout of check_pgbackrest. To apply it:
+#   perltidy -b -bext='/' check_pgbackrest
+# To check it, as the continuous integration does:
+#   perltidy --assert-tidy check_pgbackrest
+
+--maximum-line-length=120
+--indent-columns=4
+--continuation-indentation=4
+# } else {
+--cuddled-else
+# Long strings stay where the code is, rather than at the start of the line
+--no-outdent-long-quotes
+# A line is broken before an operator, which then starts the next one
+--want-break-before="% + - * / x != == >= <= =~ !~ < > | & = **= += *= &= <<= &&= -= /= |= >>= ||= //= .= %= ^= x="

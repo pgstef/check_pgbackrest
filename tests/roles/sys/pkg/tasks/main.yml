@@ -1,8 +1,0 @@
----
-- name: Install required packages
-  ansible.builtin.package:
-    name: "{{ item }}"
-    state: latest
-  with_items:
-      - "{{ default_packages['common'] }}"
-      - "{{ default_packages[ansible_os_family] }}"
