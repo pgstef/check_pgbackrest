@@ -127,6 +127,9 @@ class RetentionTest(ClusterTestCase):
             backup = executor.submit(cluster.pgbackrest, "backup --type=incr --repo=1 --no-start-fast")
 
             try:
+                # Not at once: `pgbackrest info` locks the lock file for an instant to tell whether it is held, and a
+                # backup which starts at that very moment fails ("unable to acquire lock")
+                time.sleep(1)
                 cluster.wait_for(self.lock_held, "the backup to take its lock")
 
                 for host in cluster.hosts:
