@@ -866,6 +866,11 @@ Fail when a repository holds no backup of the current database, for example
 after a successful C<stanza-upgrade> and before the next backup: the backups
 of the previous database can't be used to restore the current one.
 
+With the C<--orphans> argument, warn when a repository holds the directory of
+a backup which pgBackRest does not know anymore, and which the C<expire>
+command should have removed. Nothing is reported while the plugin sees a
+backup or the C<expire> command running.
+
 The following units are accepted (not case sensitive): s (second), m
 (minute), h (hour), d (day). You can use more than one unit per
 given value.
@@ -894,7 +899,7 @@ Arguments are not mandatory to only show some information.
 # error, and that each repository holds a backup of the current database.
 # Return the messages about what is wrong.
 sub check_backups_content {
-    my ($backups_info) = @_;
+    my ( $backups_info, $warn_msg ) = @_;
     my @crit_msg;
 
     # List each repository content
@@ -917,6 +922,9 @@ sub check_backups_content {
         # Check if any error was detected during the backup
         push @crit_msg, "error(s) detected during backup $backup_label (repo$repo_key)" if $line->{'error'};
     }
+
+    # With --orphans, the backups the expire command should have removed
+    push @{$warn_msg}, orphaned_backups( $backups_info, \@backups_dir_content ) if $args{'orphans'};
 
     # The backups taken before a stanza-upgrade can't be used to restore the current database
     my %latest_db = get_latest_db($backups_info);
@@ -1006,6 +1014,33 @@ sub check_backups_age {
     return;
 }
 
+# Return a message for each backup directory of a repository which pgBackRest
+# does not know, and which the expire command should have removed. A directory
+# which comes after the latest known backup is left out: it may belong to a
+# running backup, or to one to resume. Nothing is said while pgBackRest reports
+# a backup or the expire command as running.
+sub orphaned_backups {
+    my ( $backups_info, $backups_dir_content ) = @_;
+    my @messages;
+
+    return if $backups_info->{'status'}->{'lock'}->{'backup'}->{'held'};
+
+    foreach my $repo ( @{ $backups_info->{'repo'} } ) {
+        my $repo_key = $repo->{'key'};
+        my %known    = map { $_->{'label'} => 1 }
+            grep { $_->{'database'}->{'repo-key'} == $repo_key } @{ $backups_info->{'backup'} };
+
+        foreach my $name ( sort keys %{ $backups_dir_content->[$repo_key] } ) {
+            next unless $name =~ /^\d{8}-\d{6}F(?:_\d{8}-\d{6}[DI])?$/x;
+            next if $known{$name} or not grep { $_ gt $name } keys %known;
+
+            push @messages, "repo$repo_key: backup $name is not known to pgBackRest";
+        }
+    }
+
+    return @messages;
+}
+
 # Tell about a backup in progress, from the lock pgBackRest reports: it gives
 # the size to copy and what is already done once the backup knows them, and
 # nothing more for expire, which takes the same lock.
@@ -1027,6 +1062,7 @@ sub backup_in_progress {
 sub check_retention {
     my $me  = $services{'retention'}{'label'};
     my @msg = ("backups policy checks ok");
+    my @warn_msg;
     my @crit_msg;
     my @longmsg;
 
@@ -1034,7 +1070,7 @@ sub check_retention {
     my $backups_info = pgbackrest_info();
 
     if ( $backups_info->{'status'}->{'code'} == 0 ) {
-        push @crit_msg, check_backups_content($backups_info);
+        push @crit_msg, check_backups_content( $backups_info, \@warn_msg );
         check_backups_number( $backups_info, \@crit_msg, \@longmsg );
         check_backups_age( $backups_info, \@crit_msg, \@longmsg );
     } else {
@@ -1044,6 +1080,7 @@ sub check_retention {
     my $in_progress = backup_in_progress( $backups_info, \@longmsg );
 
     return critical( $me, \@crit_msg, \@longmsg ) if @crit_msg;
+    return warning( $me, \@warn_msg, \@longmsg )  if @warn_msg;
 
     # Only said when everything is fine: the message of an alert does not change with the progress of a backup
     push @msg, $in_progress if $in_progress;
@@ -1096,8 +1133,17 @@ By default, all the archives older than the oldest backup start archive
 or newer than the max_wal returned by the pgBackRest info command
 are ignored.
 
-Use the C<--extended-check> argument to force a full check of the found
-archives and raise warnings in case of inconsistencies.
+Use the C<--extended-check> argument to look at all the archives found: the
+performance data then cover every WAL segment of the repositories, and a
+warning is raised when some are older than the oldest backup, or newer than
+the latest one pgBackRest reports.
+
+With the C<--orphans> argument, warn when a repository holds WAL archives
+older than its oldest backup, which the C<expire> command should have removed.
+This is expected as long as pgBackRest has not expired any archive, for
+example with a new stanza. Nothing is reported while the plugin sees a backup
+or the C<expire> command running. With C<--extended-check>, the archives older
+than the oldest backup are only reported once.
 
 When WAL archives on different timelines are found, the history file of the
 latest timeline is parsed to find its ancestors and the WAL segment where each
@@ -1323,10 +1369,12 @@ sub database_mismatch {
 
 # Return a reference to the directory of the WAL archives of the current
 # database in each repository (relative path inside the repository), then the
-# oldest and the latest WAL segments pgBackRest reports for them.
+# oldest and the latest WAL segments pgBackRest reports for them, and a
+# reference to the oldest one of each repository.
 sub current_db_archives {
     my ( $backups_info, $latest_db ) = @_;
     my %archives_dir;
+    my %archives_min;
     my $min_wal;
     my $max_wal;
 
@@ -1342,11 +1390,46 @@ sub current_db_archives {
         next unless defined $line->{'min'};
 
         $archives_dir{$repo_key} = "archive/" . $args{'stanza'} . "/" . $line->{'id'};
+        $archives_min{$repo_key} = $line->{'min'};
         $min_wal                 = $line->{'min'} if ( not $min_wal or $line->{'min'} lt $min_wal );
         $max_wal                 = $line->{'max'} if ( not $max_wal or $line->{'max'} gt $max_wal );
     }
 
-    return ( \%archives_dir, $min_wal, $max_wal );
+    return ( \%archives_dir, $min_wal, $max_wal, \%archives_min );
+}
+
+# Return a message for each repository holding WAL segments older than its
+# oldest backup, which the expire command removes once the archive retention
+# is reached. Nothing is said while pgBackRest reports a backup or the expire
+# command as running.
+sub orphaned_archives {
+    my ( $backups_info, $archives_min, $backups ) = @_;
+    my @messages;
+
+    return if $backups_info->{'status'}->{'lock'}->{'backup'}->{'held'};
+
+    foreach my $repo_key ( sort { $a <=> $b } keys %{$archives_min} ) {
+        my @repo_backups = grep { $_->{'database'}->{'repo-key'} == $repo_key } @{$backups};
+        my $oldest_start = ( sort map { $_->{'archive'}->{'start'} } @repo_backups )[0];
+
+        push @messages, "repo$repo_key: WAL archives older than the oldest backup"
+            if $oldest_start and $archives_min->{$repo_key} lt $oldest_start;
+    }
+
+    return @messages;
+}
+
+# Return a message when WAL segments are found outside of the range to check,
+# which only --extended-check keeps. When --orphans already reported the ones
+# older than the oldest backup for their repository, they are not told twice.
+sub archives_out_of_range {
+    my ( $archived, $min_wal, $max_wal, $orphans_reported ) = @_;
+    my @messages;
+
+    push @messages, "min WAL is not the oldest archive" if $archived->[0] lt $min_wal and not $orphans_reported;
+    push @messages, "max WAL is not the latest archive" if $archived->[-1] gt $max_wal;
+
+    return @messages;
 }
 
 # Add to the lists given the number, the size and the age of the archived WAL
@@ -1539,7 +1622,7 @@ sub check_wal_archives {
     # Only look at the archives and at the backups (ordered by backup-timestamp-stop) of the latest PG
     # system/version: there is no backup for it between a stanza-upgrade and the next backup.
     # A backup taken offline has no WAL position, and needs no WAL segment to be restored: it is left out.
-    my ( $archives_dir, $min_wal, $max_wal ) = current_db_archives( $backups_info, \%latest_db );
+    my ( $archives_dir, $min_wal, $max_wal, $archives_min ) = current_db_archives( $backups_info, \%latest_db );
     my @backups = grep {
         $latest_db{ $_->{'database'}->{'repo-key'} }{'id'} == $_->{'database'}->{'id'}
             and defined $_->{'archive'}->{'start'}
@@ -1578,8 +1661,10 @@ sub check_wal_archives {
     # Check min/max exists, start = min, last = max ?
     return critical( $me, [ 'min WAL not found: ' . $min_wal ] ) unless $filelist->{$min_wal};
     return critical( $me, [ 'max WAL not found: ' . $max_wal ] ) unless $filelist->{$max_wal};
-    push @warn_msg, "min WAL is not the oldest archive" if $archived[0] lt $min_wal;
-    push @warn_msg, "max WAL is not the latest archive" if $archived[-1] gt $max_wal;
+
+    # With --orphans, the WAL segments the expire command should have removed
+    my @orphans = $args{'orphans'} ? orphaned_archives( $backups_info, $archives_min, \@backups ) : ();
+    push @warn_msg, archives_out_of_range( \@archived, $min_wal, $max_wal, scalar @orphans ), @orphans;
 
     check_archives_age( $filelist, \@msg, \@crit_msg, \@longmsg );
 
@@ -1689,17 +1774,9 @@ my %service_options = (
     ],
 );
 
-# Stop with the usage when the options given to the program do not go together.
-sub check_arguments {
+# Stop with the usage when an option is given to a service it is not made for.
+sub check_service_arguments {
     my $service = $args{'service'};
-
-    # Check that the given service exists.
-    usage_error("service $service does not exist.\n    Use --list to show the available services.")
-        unless exists $services{$service};
-
-    # The stanza name must be given if 'stanza-arg' is required
-    usage_error("you must specify a stanza name.\n    See -S or --stanza command line option.")
-        if $services{$service}{'stanza-arg'} and not defined $args{'stanza'};
 
     # Check "retention" and "archives" specific args
     foreach my $only ( 'retention', 'archives' ) {
@@ -1708,6 +1785,11 @@ sub check_arguments {
                 if $args{$option} and $service ne $only;
         }
     }
+
+    usage_error('"orphans" is only allowed with "retention" and "archives" services.')
+        if $args{'orphans'}
+        and $service ne 'retention'
+        and $service ne 'archives';
 
     # Check "archives" debug specific args
     foreach my $option ( 'list-archives', 'list-boundaries' ) {
@@ -1720,6 +1802,23 @@ sub check_arguments {
         if $args{'target-version'}
         and $service ne 'check_pgb_version'
         and $service ne 'pgbackrest_version';
+
+    return;
+}
+
+# Stop with the usage when the options given to the program do not go together.
+sub check_arguments {
+    my $service = $args{'service'};
+
+    # Check that the given service exists.
+    usage_error("service $service does not exist.\n    Use --list to show the available services.")
+        unless exists $services{$service};
+
+    # The stanza name must be given if 'stanza-arg' is required
+    usage_error("you must specify a stanza name.\n    See -S or --stanza command line option.")
+        if $services{$service}{'stanza-arg'} and not defined $args{'stanza'};
+
+    check_service_arguments();
 
     # Check the intervals
     my @intervals = qw(
@@ -1753,14 +1852,14 @@ sub main {
         'ignore-archived-after=s',     'ignore-archived-before=s',
         'latest-archive-age-alert=s',  'list|l!',
         'list-archives|L!',            'list-boundaries!',
-        'max-archives-check-number=i', 'output|O=s',
-        'prefix|P=s',                  'repo=s',
-        'retention-age=s',             'retention-age-to-full=s',
-        'retention-age-to-oldest=s',   'retention-diff=i',
-        'retention-full=i',            'retention-incr=i',
-        'service|s=s',                 'stanza|S=s',
-        'target-version=s',            'version|V!',
-        'wal-segsize=s'
+        'max-archives-check-number=i', 'orphans!',
+        'output|O=s',                  'prefix|P=s',
+        'repo=s',                      'retention-age=s',
+        'retention-age-to-full=s',     'retention-age-to-oldest=s',
+        'retention-diff=i',            'retention-full=i',
+        'retention-incr=i',            'service|s=s',
+        'stanza|S=s',                  'target-version=s',
+        'version|V!',                  'wal-segsize=s'
     ) or usage( -exitval => 127 );
 
     list_services()                         if $args{'list'};

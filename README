@@ -127,6 +127,11 @@ DESCRIPTION
         backup: the backups of the previous database can't be used to
         restore the current one.
 
+        With the "--orphans" argument, warn when a repository holds the
+        directory of a backup which pgBackRest does not know anymore, and
+        which the "expire" command should have removed. Nothing is reported
+        while the plugin sees a backup or the "expire" command running.
+
         The following units are accepted (not case sensitive): s (second), m
         (minute), h (hour), d (day). You can use more than one unit per
         given value.
@@ -195,8 +200,18 @@ DESCRIPTION
         archive or newer than the max_wal returned by the pgBackRest info
         command are ignored.
 
-        Use the "--extended-check" argument to force a full check of the
-        found archives and raise warnings in case of inconsistencies.
+        Use the "--extended-check" argument to look at all the archives
+        found: the performance data then cover every WAL segment of the
+        repositories, and a warning is raised when some are older than the
+        oldest backup, or newer than the latest one pgBackRest reports.
+
+        With the "--orphans" argument, warn when a repository holds WAL
+        archives older than its oldest backup, which the "expire" command
+        should have removed. This is expected as long as pgBackRest has not
+        expired any archive, for example with a new stanza. Nothing is
+        reported while the plugin sees a backup or the "expire" command
+        running. With "--extended-check", the archives older than the oldest
+        backup are only reported once.
 
         When WAL archives on different timelines are found, the history file
         of the latest timeline is parsed to find its ancestors and the WAL

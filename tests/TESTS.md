@@ -40,7 +40,9 @@ The plain cases of each service are checked here, and only here. The other files
 * several repositories: backups counted together or for one `--repo`, latest backup and space used across them,
   repository keys with a gap (`repo1` and `repo3`);
 * the units accepted for the ages (`--retention-age` and the like);
-* a stanza upgrade: the alert stays until every repository has a backup of the current database.
+* a stanza upgrade: the alert stays until every repository has a backup of the current database;
+* `--orphans`: a backup directory pgBackRest does not know is reported for its repository, unless it comes after the
+  latest backup or the backup lock is held.
 
 ### `unit/test_archives.py`
 
@@ -56,7 +58,9 @@ The plain cases of each service are checked here, and only here. The other files
 * timeline switches, followed through the history files, with every segment size;
 * diverged timelines, when the highest timeline of the repository is not the one the backups are on: an alert, not
   a check which never ends;
-* stanza upgrades: only the archives of the current database are checked, also before its first backup.
+* stanza upgrades: only the archives of the current database are checked, also before its first backup;
+* `--orphans`: segments older than the oldest backup of a repository are reported, unless the backup lock is held, and
+  only once with `--extended-check`, which keeps its own warning for what `--orphans` does not report.
 
 ### `unit/test_versions.py`
 
@@ -89,7 +93,7 @@ first repository only, and a standby in streaming replication.
 |---|---|---|
 | `test_10_basics.py` | nothing | `--version`, `--help`, `--config`; `--prefix` as the `monitoring` user, with the `sudo` rule of `INSTALL.md`, and as root; a stanza name holding shell characters; the same pgBackRest version on every host |
 | `test_15_multi_repo.py` | a full backup in the second repository | an empty repository is CRITICAL; backups and archives of every repository, together and with `--repo` |
-| `test_20_retention.py` | a differential and an incremental backup | counts, ages and sizes against `pgbackrest info`; a backup in progress; the same answer from every host and in every output format |
+| `test_20_retention.py` | a differential and an incremental backup; a made-up backup directory in a posix repository | counts, ages and sizes against `pgbackrest info`; a backup in progress; `--orphans` until `expire` removes the directory; the same answer from every host and in every output format |
 | `test_30_archives.py` | two WAL switches | the range checked, the number and size of the segments against `pgbackrest repo-ls`, the options of the service, the prtg format |
 | `test_32_offline_backup.py` | a backup with PostgreSQL stopped | the `archives` service leaves it out, the `retention` service counts it |
 | `test_35_activity.py` | pgbench runs; a full, a differential and an incremental backup under load | no backup in error, archives complete up to the last segment written, standby in sync |
