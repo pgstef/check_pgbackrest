@@ -1420,14 +1420,16 @@ sub orphaned_archives {
 
 # Return a message when WAL segments are found outside of the range to check,
 # which only --extended-check keeps. The older ones are not told twice when
-# --orphans already reported every repository holding some.
+# --orphans already reported every repository holding some: without any
+# report, the message is the one of --extended-check alone.
 sub archives_out_of_range {
     my ( $archived, $min_wal, $max_wal, $archives_min, $orphans ) = @_;
     my %reported   = map  { $_ => 1 } @{$orphans};
     my @unreported = grep { not $reported{$_} and $archives_min->{$_} lt $min_wal } keys %{$archives_min};
     my @messages;
 
-    push @messages, "min WAL is not the oldest archive" if $archived->[0] lt $min_wal and @unreported;
+    push @messages, "min WAL is not the oldest archive"
+        if $archived->[0] lt $min_wal and ( not @{$orphans} or @unreported );
     push @messages, "max WAL is not the latest archive" if $archived->[-1] gt $max_wal;
 
     return @messages;

@@ -55,7 +55,8 @@ The plain cases of each service are checked here, and only here. The other files
 * backup history files, which are not WAL segments;
 * backups taken offline, which have no WAL position;
 * `--wal-segsize`, from 1MB to 1GB, and the units it accepts;
-* timeline switches, followed through the history files, with every segment size;
+* timeline switches, followed through the history files, with every segment size, and the `.partial` segment a
+  promotion leaves behind, which only `--extended-check` sees;
 * diverged timelines, when the highest timeline of the repository is not the one the backups are on: an alert, not
   a check which never ends;
 * stanza upgrades: only the archives of the current database are checked, also before its first backup;

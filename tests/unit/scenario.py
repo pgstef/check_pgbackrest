@@ -90,8 +90,12 @@ class Scenario:
         self.pg_version = pg_version
         self.databases.append((self.db_id + 1, pg_version))
 
-    def add_archives(self, timeline, first, last, repo=1, age=60, compress="zst", skip=()):
-        """Archive the WAL segments numbered first..last of a timeline, except the numbers listed in `skip`."""
+    def add_archives(self, timeline, first, last, repo=1, age=60, compress="zst", skip=(), partial=False):
+        """Archive the WAL segments numbered first..last of a timeline, except the numbers listed in `skip`.
+
+        With `partial` they are unfinished segments (`.partial`), as a promoted standby archives the last one of its
+        previous timeline: pgBackRest leaves them out of the range of archives it reports.
+        """
         for number in range(first, last + 1):
             if number in skip:
                 continue
@@ -99,7 +103,8 @@ class Scenario:
             name = self.wal(timeline, number)
             checksum = hashlib.sha1(name.encode()).hexdigest()
             extension = f".{compress}" if compress else ""
-            path = f"{self.archive_path}/{name[:16]}/{name}-{checksum}{extension}"
+            suffix = ".partial" if partial else ""
+            path = f"{self.archive_path}/{name[:16]}/{name}{suffix}-{checksum}{extension}"
             self.files[str(repo)][path] = {"type": "file", "size": 1024, "time": self.now - age}
 
     def add_history(self, timeline, switches, repo=1):

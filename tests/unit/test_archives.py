@@ -508,6 +508,24 @@ class TimelineTest(PluginTestCase):
 
         self.assertStatus(self.check(scenario, "--service=archives"), "OK", "11 unique WAL archived")
 
+    def test_partial_segment_of_the_previous_timeline(self):
+        """pgBackRest leaves a .partial segment out of the range it reports: --extended-check still sees it."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=1, first=9, last=9, partial=True)
+        scenario.add_archives(timeline=2, first=10, last=20)
+        scenario.add_history(timeline=2, switches=[(1, 9)])
+        scenario.add_backup("full", start=10, stop=10, timeline=2)
+        message = "min WAL is not the oldest archive"
+
+        self.assertEqual(scenario.info()[0]["archive"][0]["min"], scenario.wal(2, 10))
+        self.assertStatus(self.check(scenario, "--service=archives"), "OK", "11 unique WAL archived")
+        self.assertStatus(self.check(scenario, "--service=archives", "--extended-check"), "WARNING", message)
+
+        # --orphans has nothing to report here, and takes nothing away
+        result = self.check(scenario, "--service=archives", "--extended-check", "--orphans")
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(result.message, message)
+
     def test_ignore_archived_after_a_timeline_switch(self):
         """The ignored period can hold a timeline switch and the latest backup: the check ends before them."""
         scenario = Scenario()
