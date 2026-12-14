@@ -56,7 +56,7 @@ BEGIN {
 # Reference to the output sub
 my $output_fmt;
 
-our $VERSION = '2.5dev';
+our $VERSION = '2.5';
 my $PROGRAM      = 'check_pgbackrest';
 my $PGBR_SUPPORT = '2.55.0';
 my $INIT_TIME    = time();
@@ -1890,7 +1890,7 @@ check_pgbackrest is an open project. Any contribution to improve it is welcome.
 
 =head1 VERSION
 
-check_pgbackrest version 2.4, released on Fri Jul 05 2024.
+check_pgbackrest version 2.5, released on Mon Dec 14 2026.
 
 =head1 LICENSING
 

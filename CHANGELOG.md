@@ -1,7 +1,7 @@
 Changelog
 =========
 
-2024-XX-XX v2.5:
+2026-12-14 v2.5:
 
   - Only support pgBackRest **2.55.0** and above. All the supported versions
   now have three numbers, and so must the `--target-version` given to the

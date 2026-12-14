@@ -247,7 +247,7 @@ CONTRIBUTING
     welcome.
 
 VERSION
-    check_pgbackrest version 2.4, released on Fri Jul 05 2024.
+    check_pgbackrest version 2.5, released on Mon Dec 14 2026.
 
 LICENSING
     This program is open source, licensed under the PostgreSQL license. For
