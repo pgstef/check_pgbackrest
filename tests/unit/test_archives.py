@@ -874,6 +874,12 @@ class OrphanedArchivesTest(PluginTestCase):
         self.assertStatus(result, "WARNING")
         self.assertEqual(result.message, message)
 
+        # Both warnings when the first repository has older segments of its own, which --orphans reports
+        scenario.add_archives(timeline=1, first=7, last=9, repo=1)
+        result = self.check(scenario, *arguments)
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(result.message, f"{message}, repo1: WAL archives older than the oldest backup")
+
     def test_no_backup_to_compare_with(self):
         """An offline backup has no WAL position: there is no oldest backup the segments could be older than."""
         scenario = Scenario()

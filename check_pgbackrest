@@ -1398,13 +1398,13 @@ sub current_db_archives {
     return ( \%archives_dir, $min_wal, $max_wal, \%archives_min );
 }
 
-# Return a message for each repository holding WAL segments older than its
+# Return the key of each repository holding WAL segments older than its
 # oldest backup, which the expire command removes once the archive retention
-# is reached. Nothing is said while pgBackRest reports a backup or the expire
-# command as running.
+# is reached. Nothing is returned while pgBackRest reports a backup or the
+# expire command as running.
 sub orphaned_archives {
     my ( $backups_info, $archives_min, $backups ) = @_;
-    my @messages;
+    my @repo_keys;
 
     return if $backups_info->{'status'}->{'lock'}->{'backup'}->{'held'};
 
@@ -1412,21 +1412,22 @@ sub orphaned_archives {
         my @repo_backups = grep { $_->{'database'}->{'repo-key'} == $repo_key } @{$backups};
         my $oldest_start = ( sort map { $_->{'archive'}->{'start'} } @repo_backups )[0];
 
-        push @messages, "repo$repo_key: WAL archives older than the oldest backup"
-            if $oldest_start and $archives_min->{$repo_key} lt $oldest_start;
+        push @repo_keys, $repo_key if $oldest_start and $archives_min->{$repo_key} lt $oldest_start;
     }
 
-    return @messages;
+    return @repo_keys;
 }
 
 # Return a message when WAL segments are found outside of the range to check,
-# which only --extended-check keeps. When --orphans already reported the ones
-# older than the oldest backup for their repository, they are not told twice.
+# which only --extended-check keeps. The older ones are not told twice when
+# --orphans already reported every repository holding some.
 sub archives_out_of_range {
-    my ( $archived, $min_wal, $max_wal, $orphans_reported ) = @_;
+    my ( $archived, $min_wal, $max_wal, $archives_min, $orphans ) = @_;
+    my %reported   = map  { $_ => 1 } @{$orphans};
+    my @unreported = grep { not $reported{$_} and $archives_min->{$_} lt $min_wal } keys %{$archives_min};
     my @messages;
 
-    push @messages, "min WAL is not the oldest archive" if $archived->[0] lt $min_wal and not $orphans_reported;
+    push @messages, "min WAL is not the oldest archive" if $archived->[0] lt $min_wal and @unreported;
     push @messages, "max WAL is not the latest archive" if $archived->[-1] gt $max_wal;
 
     return @messages;
@@ -1664,7 +1665,8 @@ sub check_wal_archives {
 
     # With --orphans, the WAL segments the expire command should have removed
     my @orphans = $args{'orphans'} ? orphaned_archives( $backups_info, $archives_min, \@backups ) : ();
-    push @warn_msg, archives_out_of_range( \@archived, $min_wal, $max_wal, scalar @orphans ), @orphans;
+    push @warn_msg, archives_out_of_range( \@archived, $min_wal, $max_wal, $archives_min, \@orphans );
+    push @warn_msg, map { "repo$_: WAL archives older than the oldest backup" } @orphans;
 
     check_archives_age( $filelist, \@msg, \@crit_msg, \@longmsg );
 
