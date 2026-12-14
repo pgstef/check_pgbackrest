@@ -56,7 +56,7 @@ BEGIN {
 # Reference to the output sub
 my $output_fmt;
 
-our $VERSION = '2.5';
+our $VERSION = '2.6dev';
 my $PROGRAM      = 'check_pgbackrest';
 my $PGBR_SUPPORT = '2.55.0';
 my $INIT_TIME    = time();

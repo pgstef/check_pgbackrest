@@ -1,6 +1,11 @@
 Changelog
 =========
 
+2027-XX-XX v2.6:
+
+  - ...
+  - ...
+
 2026-12-14 v2.5:
 
   - Only support pgBackRest **2.55.0** and above. All the supported versions
