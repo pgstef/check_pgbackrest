@@ -90,8 +90,12 @@ class Scenario:
         self.pg_version = pg_version
         self.databases.append((self.db_id + 1, pg_version))
 
-    def add_archives(self, timeline, first, last, repo=1, age=60, compress="zst", skip=()):
-        """Archive the WAL segments numbered first..last of a timeline, except the numbers listed in `skip`."""
+    def add_archives(self, timeline, first, last, repo=1, age=60, compress="zst", skip=(), partial=False):
+        """Archive the WAL segments numbered first..last of a timeline, except the numbers listed in `skip`.
+
+        With `partial` they are unfinished segments (`.partial`), as a promoted standby archives the last one of its
+        previous timeline: pgBackRest leaves them out of the range of archives it reports.
+        """
         for number in range(first, last + 1):
             if number in skip:
                 continue
@@ -99,7 +103,8 @@ class Scenario:
             name = self.wal(timeline, number)
             checksum = hashlib.sha1(name.encode()).hexdigest()
             extension = f".{compress}" if compress else ""
-            path = f"{self.archive_path}/{name[:16]}/{name}-{checksum}{extension}"
+            suffix = ".partial" if partial else ""
+            path = f"{self.archive_path}/{name[:16]}/{name}{suffix}-{checksum}{extension}"
             self.files[str(repo)][path] = {"type": "file", "size": 1024, "time": self.now - age}
 
     def add_history(self, timeline, switches, repo=1):
@@ -112,6 +117,32 @@ class Scenario:
         self.files[str(repo)][path] = {"type": "file", "size": 64, "time": self.now - 60}
         self.content[str(repo)][path] = "".join(lines)
 
+    def fulls(self, repo):
+        return [
+            backup for backup in self.backups if backup["type"] == "full" and backup["database"]["repo-key"] == repo
+        ]
+
+    def label(self, backup_type, age, repo):
+        """The label pgBackRest gives to a backup which ended `age` seconds ago."""
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.now - age))
+
+        if backup_type == "full":
+            return f"{stamp}F"
+
+        return f"{self.fulls(repo)[-1]['label']}_{stamp}{'D' if backup_type == 'diff' else 'I'}"
+
+    def add_backup_directory(self, backup_type, age, repo=1):
+        """Add the directory of a backup which `pgbackrest info` does not report, and return its label.
+
+        This is what an expired backup which could not be removed leaves in a repository, and also what a running
+        backup, or an interrupted one, looks like.
+        """
+        label = self.label(backup_type, age, repo)
+        path = f"backup/{self.stanza}/{label}/backup.manifest.copy"
+        self.files[str(repo)][path] = {"type": "file", "size": 2048, "time": self.now - age}
+
+        return label
+
     def add_backup(
         self, backup_type, start, stop, timeline=1, age=3600, duration=10, repo=1, error=False, in_repo=True
     ):
@@ -123,15 +154,8 @@ class Scenario:
         As PostgreSQL does at the end of a backup, the backup history file, named after the segment where the backup
         started, is archived in every repository.
         """
-        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(self.now - age))
-        fulls = [
-            backup for backup in self.backups if backup["type"] == "full" and backup["database"]["repo-key"] == repo
-        ]
-
-        if backup_type == "full":
-            label = f"{stamp}F"
-        else:
-            label = f"{fulls[-1]['label']}_{stamp}{'D' if backup_type == 'diff' else 'I'}"
+        fulls = self.fulls(repo)
+        label = self.label(backup_type, age, repo)
 
         self.backups.append(
             {

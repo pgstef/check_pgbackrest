@@ -508,6 +508,24 @@ class TimelineTest(PluginTestCase):
 
         self.assertStatus(self.check(scenario, "--service=archives"), "OK", "11 unique WAL archived")
 
+    def test_partial_segment_of_the_previous_timeline(self):
+        """pgBackRest leaves a .partial segment out of the range it reports: --extended-check still sees it."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=1, first=9, last=9, partial=True)
+        scenario.add_archives(timeline=2, first=10, last=20)
+        scenario.add_history(timeline=2, switches=[(1, 9)])
+        scenario.add_backup("full", start=10, stop=10, timeline=2)
+        message = "min WAL is not the oldest archive"
+
+        self.assertEqual(scenario.info()[0]["archive"][0]["min"], scenario.wal(2, 10))
+        self.assertStatus(self.check(scenario, "--service=archives"), "OK", "11 unique WAL archived")
+        self.assertStatus(self.check(scenario, "--service=archives", "--extended-check"), "WARNING", message)
+
+        # --orphans has nothing to report here, and takes nothing away
+        result = self.check(scenario, "--service=archives", "--extended-check", "--orphans")
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(result.message, message)
+
     def test_ignore_archived_after_a_timeline_switch(self):
         """The ignored period can hold a timeline switch and the latest backup: the check ends before them."""
         scenario = Scenario()
@@ -813,3 +831,95 @@ class StanzaUpgradeTest(PluginTestCase):
 
         self.assertStatus(result, "CRITICAL", "wrong sequence, 1 missing file(s)")
         self.assertEqual(result.stderr, "")
+
+
+class OrphanedArchivesTest(PluginTestCase):
+    """--orphans: the WAL segments of a repository which are older than its oldest backup."""
+
+    def scenario(self):
+        """The first repository still has the segments 5 to 9, which no backup needs."""
+        scenario = Scenario(repos=(1, 2))
+        scenario.add_archives(timeline=1, first=5, last=20, repo=1)
+        scenario.add_archives(timeline=1, first=10, last=20, repo=2)
+        scenario.add_backup("full", start=10, stop=10, age=7200, repo=1)
+        scenario.add_backup("full", start=10, stop=10, age=3600, repo=2)
+        scenario.add_backup("incr", start=15, stop=15, age=1800, repo=1)
+        return scenario
+
+    def test_segments_older_than_the_oldest_backup(self):
+        """They are reported for their repository, and only when asked for."""
+        scenario = self.scenario()
+        message = "repo1: WAL archives older than the oldest backup"
+
+        self.assertStatus(self.check(scenario, "--service=archives"), "OK")
+
+        result = self.check(scenario, "--service=archives", "--orphans")
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(result.message, message)
+        # The check itself is the same: the segments older than the backup are not counted
+        self.assertEqual(result.perfdata["num_unique_archives"], "11")
+
+        self.assertStatus(self.check(scenario, "--service=archives", "--orphans", "--repo=1"), "WARNING", message)
+        self.assertStatus(self.check(scenario, "--service=archives", "--orphans", "--repo=2"), "OK")
+
+    def test_with_extended_check(self):
+        """--extended-check sees the same segments: they are counted, and reported once, for their repository."""
+        scenario = self.scenario()
+
+        result = self.check(scenario, "--service=archives", "--extended-check")
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(result.message, "min WAL is not the oldest archive")
+
+        result = self.check(scenario, "--service=archives", "--extended-check", "--orphans")
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(result.message, "repo1: WAL archives older than the oldest backup")
+        self.assertEqual(result.perfdata["num_unique_archives"], "16")
+
+    def test_extended_check_keeps_its_warning(self):
+        """What --orphans does not report, --extended-check still does: the lock held, a repository without backup."""
+        arguments = ["--service=archives", "--extended-check", "--orphans"]
+        message = "min WAL is not the oldest archive"
+
+        scenario = self.scenario()
+        scenario.backup_lock = {"held": True}
+        self.assertStatus(self.check(scenario, *arguments), "WARNING", message)
+
+        scenario = Scenario(repos=(1, 2))
+        scenario.add_archives(timeline=1, first=10, last=20, repo=1)
+        scenario.add_archives(timeline=1, first=5, last=20, repo=2)
+        scenario.add_backup("full", start=10, stop=10, age=7200, repo=1)
+        result = self.check(scenario, *arguments)
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(result.message, message)
+
+        # Both warnings when the first repository has older segments of its own, which --orphans reports
+        scenario.add_archives(timeline=1, first=7, last=9, repo=1)
+        result = self.check(scenario, *arguments)
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(result.message, f"{message}, repo1: WAL archives older than the oldest backup")
+
+    def test_no_backup_to_compare_with(self):
+        """An offline backup has no WAL position: there is no oldest backup the segments could be older than."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=1, first=5, last=20)
+        scenario.add_backup("full", start=None, stop=None)
+
+        self.assertStatus(self.check(scenario, "--service=archives", "--orphans"), "OK")
+
+    def test_backup_or_expire_running(self):
+        """Nothing is reported while the lock is held: expire may be removing the segments right now."""
+        scenario = self.scenario()
+        scenario.backup_lock = {"held": True}
+
+        self.assertStatus(self.check(scenario, "--service=archives", "--orphans"), "OK")
+
+    def test_alert_first(self):
+        """A segment a backup needs is missing: still CRITICAL, without a word about the older ones."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=1, first=5, last=20, skip=[15])
+        scenario.add_backup("full", start=10, stop=10, age=7200)
+        scenario.add_backup("incr", start=15, stop=15, age=1800)
+
+        result = self.check(scenario, "--service=archives", "--orphans")
+        self.assertStatus(result, "CRITICAL", "missing file(s)")
+        self.assertNotIn("older than", result.message)

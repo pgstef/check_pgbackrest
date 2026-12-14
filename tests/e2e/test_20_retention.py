@@ -4,6 +4,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from e2e.base import ClusterTestCase
+from harness.cluster import REPO_DIR
 
 
 class RetentionTest(ClusterTestCase):
@@ -104,6 +105,41 @@ class RetentionTest(ClusterTestCase):
                     },
                     result,
                 )
+
+    def test_orphaned_backup(self):
+        """With --orphans, a backup directory pgBackRest does not know is reported until expire removes it."""
+        if self.plugin_version() < (2, 5):
+            self.skipTest("--orphans came with check_pgbackrest 2.5")
+
+        cluster = self.cluster
+        posix = [key for key, repo_type in enumerate(cluster.config.repos, start=1) if repo_type == "posix"]
+
+        if not posix:
+            self.skipTest("the test can only add a directory to a posix repository")
+
+        repo = posix[0]
+        # Older than every backup: pgBackRest keeps the latest directory, which may be a backup to resume
+        orphan = "20200101-000000F"
+        directory = f"{REPO_DIR}/repo{repo}/backup/{cluster.config.stanza}/{orphan}"
+        arguments = ["--service=retention", f"--repo={repo}"]
+
+        if not self.backups(repo=repo):
+            cluster.pgbackrest(f"backup --type=full --repo={repo}")
+
+        self.assertStatus(self.check(*arguments, "--orphans"), "OK")
+        cluster.sh(cluster.backup_host, f"mkdir {directory} && touch {directory}/backup.manifest.copy")
+
+        try:
+            for host in cluster.hosts:
+                with self.subTest(host=host):
+                    result = self.check(*arguments, "--orphans", host=host)
+                    self.assertStatus(result, "WARNING", f"repo{repo}: backup {orphan} is not known to pgBackRest")
+
+            self.assertStatus(self.check(*arguments), "OK")
+            cluster.pgbackrest(f"expire --repo={repo}")
+            self.assertStatus(self.check(*arguments, "--orphans"), "OK")
+        finally:
+            cluster.sh(cluster.backup_host, f"rm -rf {directory}")
 
     def lock_held(self):
         return self.cluster.info()["status"]["lock"]["backup"]["held"]

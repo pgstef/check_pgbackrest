@@ -144,6 +144,18 @@ class RetentionMessagesTest(MessageTestCase):
             f"BACKUPS_RETENTION CRITICAL - {SINGLE} directory missing in repo1 | {RETENTION_SINGLE}",
         )
 
+    def test_orphaned_backup(self):
+        """With --orphans, the directory of a backup taken a day ago is still in the repository."""
+        scenario = single()
+        scenario.add_backup_directory("full", age=86400)
+
+        self.assertOutput(
+            self.retention(scenario, "--orphans"),
+            "WARNING",
+            "BACKUPS_RETENTION WARNING - repo1: backup 20251231-120000F is not known to pgBackRest"
+            f" | {RETENTION_SINGLE}",
+        )
+
     def test_backup_with_errors(self):
         result = self.retention(single(error=True), "--retention-full=1")
         self.assertOutput(
@@ -476,6 +488,19 @@ class ArchivesMessagesTest(MessageTestCase):
             " | latest_archive_age=120s num_unique_archives=16 archives_size=16384B",
         )
 
+    def test_orphaned_archives(self):
+        """With --orphans, segments older than the oldest backup are still in the repository."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=1, first=5, last=20, age=120)
+        scenario.add_backup("full", start=10, stop=10, age=3600)
+
+        self.assertOutput(
+            self.archives(scenario, "--orphans"),
+            "WARNING",
+            "WAL_ARCHIVES WARNING - repo1: WAL archives older than the oldest backup"
+            " | latest_archive_age=120s num_unique_archives=11 archives_size=11264B",
+        )
+
     def test_max_wal_is_not_the_latest_archive(self):
         """With --extended-check, the repository has segments newer than the last one `pgbackrest info` reports."""
         scenario = common()
@@ -668,6 +693,9 @@ class FatalMessagesTest(MessageTestCase):
             127,
             'FATAL: "target-version" is only allowed with "check_pgb_version" and "pgbackrest_version" service.\n',
         )
+
+        result = self.check(common(), "--service=pgbackrest_version", "--target-version=2.60.1", "--orphans")
+        self.assertFatal(result, 127, 'FATAL: "orphans" is only allowed with "retention" and "archives" services.\n')
 
     def test_target_version_is_required(self):
         for service in ("pgbackrest_version", "check_pgb_version"):
