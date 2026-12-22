@@ -1,6 +1,7 @@
 """Build of the docker image used by the hosts of a cluster."""
 
 import os
+import time
 
 from . import docker
 from .config import TESTS_DIR
@@ -34,6 +35,21 @@ def build(config):
         # The Dockerfile copies the sources from a named build context, which can be a directory or a git URL
         args += ["--build-arg", f"{name.upper()}_SOURCE=source", "--build-context", f"{name}-src={source}"]
 
-    docker.docker(*args, os.path.join(TESTS_DIR, "docker"))
+    # In the CI, the output of the build goes to the log of the job, folded in a group. Each line has its time there:
+    # this is what tells which step, or which download, made a build slow. Elsewhere it is only shown when the build
+    # fails.
+    in_ci = os.environ.get("GITHUB_ACTIONS") == "true"
+    start = time.monotonic()
+
+    if in_ci:
+        print("::group::docker build output", flush=True)
+
+    try:
+        docker.docker(*args, os.path.join(TESTS_DIR, "docker"), capture=not in_ci)
+    finally:
+        if in_ci:
+            print("::endgroup::", flush=True)
+
+    docker.log(f"image built in {round(time.monotonic() - start)}s")
 
     return config.image

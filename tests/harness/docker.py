@@ -31,26 +31,31 @@ def log(message):
     print(f"==> {message}", flush=True)
 
 
-def run(argv, input=None, check=True):
-    """Run a command on the machine running the tests and capture its output."""
+def run(argv, input=None, check=True, capture=True):
+    """Run a command on the machine running the tests and capture its output.
+
+    Without capture, the command writes to the output of the tests as it runs, and the result holds empty strings.
+    """
     if VERBOSE:
         print("    $ " + " ".join(shlex.quote(arg) for arg in argv), file=sys.stderr, flush=True)
 
-    process = subprocess.run(argv, input=input, capture_output=True, text=True)
-    result = Result(process.returncode, process.stdout, process.stderr)
+    process = subprocess.run(argv, input=input, capture_output=capture, text=True)
+    result = Result(process.returncode, process.stdout or "", process.stderr or "")
 
     if check and result.rc != 0:
-        raise CommandError(
-            f"command failed with exit code {result.rc}: {' '.join(shlex.quote(arg) for arg in argv)}\n"
-            f"--- stdout ---\n{result.stdout}\n--- stderr ---\n{result.stderr}"
-        )
+        message = f"command failed with exit code {result.rc}: {' '.join(shlex.quote(arg) for arg in argv)}"
+
+        if capture:
+            message += f"\n--- stdout ---\n{result.stdout}\n--- stderr ---\n{result.stderr}"
+
+        raise CommandError(message)
 
     return result
 
 
-def docker(*args, input=None, check=True):
+def docker(*args, input=None, check=True, capture=True):
     """Run `docker <args>`."""
-    return run(["docker", *args], input=input, check=check)
+    return run(["docker", *args], input=input, check=check, capture=capture)
 
 
 def execute(container, argv, user="root", input=None, check=True):
