@@ -13,6 +13,7 @@ from unit.scenario import Scenario
 SERVICES = (
     ["--service=retention", "--retention-full=1"],
     ["--service=archives"],
+    ["--service=archives", "--from-latest-backup"],
     ["--service=pgbackrest_version", "--target-version=2.60.1"],
 )
 COMMANDS = ("version", "info", "repo-ls", "repo-get")

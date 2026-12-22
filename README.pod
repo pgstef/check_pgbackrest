@@ -216,6 +216,14 @@ By default, all the archives older than the oldest backup start archive
 or newer than the max_wal returned by the pgBackRest info command
 are ignored.
 
+Use the C<--from-latest-backup> argument to start the check at the latest
+backup instead of the oldest one: the older backups and the archives older
+than the WAL segment where the latest backup started are neither listed nor
+checked, and the performance data only cover the archives checked. Without
+any backup to start from, the check is the same as without the argument.
+Not allowed with C<--ignore-archived-after>, C<--ignore-archived-before> and
+C<--extended-check>.
+
 Use the C<--extended-check> argument to look at all the archives found: the
 performance data then cover every WAL segment of the repositories, and a
 warning is raised when some are older than the oldest backup, or newer than

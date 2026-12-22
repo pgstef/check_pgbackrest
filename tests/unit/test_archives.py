@@ -5,6 +5,8 @@ plugin prints for each.
 """
 
 import json
+import os
+import tempfile
 
 from unit.base import PluginTestCase
 from unit.scenario import Scenario
@@ -923,3 +925,368 @@ class OrphanedArchivesTest(PluginTestCase):
         result = self.check(scenario, "--service=archives", "--orphans")
         self.assertStatus(result, "CRITICAL", "missing file(s)")
         self.assertNotIn("older than", result.message)
+
+
+class FromLatestBackupTest(PluginTestCase):
+    """--from-latest-backup: the check starts at the latest backup, and what comes before is not listed.
+
+    The segments of a log are in one directory of the repository, named after the timeline and the log: 256 of them
+    with the default 16MB segments. Here the segments 200 to 1100 are spread over five directories.
+    """
+
+    def scenario(self, skip=(), **options):
+        """A full backup in the first directory and a differential one, the latest, in the third directory."""
+        scenario = Scenario(**options)
+        scenario.add_archives(timeline=1, first=200, last=1100, skip=skip)
+        scenario.add_backup("full", start=210, stop=211, age=7200)
+        scenario.add_backup("diff", start=600, stop=601, age=3600)
+        return scenario
+
+    def archives(self, scenario, *arguments):
+        """Run the service: return its result and what it listed in the repositories.
+
+        A listing is given as "repo1:" followed by the path, and by "/**" when it is recursive.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            log = os.path.join(directory, "commands.log")
+            result = self.check(scenario, "--service=archives", *arguments, env={"FAKE_PGBACKREST_LOG": log})
+
+            with open(log) as file:
+                commands = [json.loads(line) for line in file]
+
+        listed = []
+
+        for command in commands:
+            if command[0] == "repo-ls":
+                options = [argument for argument in command[1:] if argument.startswith("--")]
+                path = next(argument for argument in command[1:] if argument not in options)
+                repo = next(option for option in options if option.startswith("--repo=")).replace("--repo=", "repo")
+                listed.append(f"{repo}:{path}" + ("/**" if "--recurse" in options else ""))
+
+        # The history files which were read
+        self.history = [command[2] for command in commands if command[0] == "repo-get"]
+
+        return result, listed
+
+    def directories(self, scenario, *names, repo=1):
+        """What is listed to check these directories: the directory of the archives, then each of them."""
+        top = f"repo{repo}:{scenario.archive_path}"
+        return [top, *(f"{top}/{name}" for name in names)]
+
+    def test_older_backups_and_archives_are_left_out(self):
+        """A segment missing before the latest backup is a warning of the whole check, and not of this one."""
+        scenario = self.scenario(skip=[300])
+
+        result, listed = self.archives(scenario)
+        self.assertStatus(result, "WARNING", "wrong sequence, 1 missing file(s)")
+        self.assertEqual(result.perfdata["num_unique_archives"], "890")
+        # Without the option, everything is listed at once
+        self.assertEqual(listed, [f"repo1:{scenario.archive_path}/**"])
+
+        result, listed = self.archives(scenario, "--from-latest-backup")
+        self.assertStatus(result, "OK", "501 unique WAL archived")
+        self.assertEqual(result.perfdata["num_unique_archives"], "501")
+        self.assertEqual(result.perfdata["archives_size"], f"{501 * 1024}B")
+        self.assertEqual(listed, self.directories(scenario, "0000000100000002", "0000000100000003", "0000000100000004"))
+
+    def test_details(self):
+        """The check goes from the segment where the latest backup started: the details are about that range."""
+        scenario = self.scenario()
+        result, _ = self.archives(scenario, "--from-latest-backup", "--output=json")
+        self.assertStatus(result, "OK")
+        details = result.json[0]["long_message"]
+
+        self.assertEqual(details["min_wal"], scenario.wal(1, 600))
+        self.assertEqual(details["max_wal"], scenario.wal(1, 1100))
+        self.assertEqual(details["oldest_archive"], scenario.wal(1, 600))
+        self.assertEqual(details["latest_archive"], scenario.wal(1, 1100))
+        self.assertEqual(details["num_unique_archives"], "501")
+        self.assertEqual(details["archives_size"], "501KB")
+        self.assertEqual(details["latest_bck"], scenario.backups[1]["label"])
+        self.assertEqual(details["latest_bck_archive_start"], scenario.wal(1, 600))
+        # The oldest backup is still the one pgBackRest reports, which is not checked
+        self.assertEqual(details["oldest_bck"], scenario.backups[0]["label"])
+        self.assertEqual(details["oldest_bck_archive_start"], scenario.wal(1, 210))
+
+    def test_same_result_as_with_the_latest_backup_alone(self):
+        """The result is the one of a repository which only holds the latest backup and what was archived since."""
+        for skip in ((), (700,)):
+            with self.subTest(skip=skip):
+                alone = Scenario()
+                alone.add_archives(timeline=1, first=600, last=1100, skip=skip)
+                alone.add_backup("full", start=600, stop=601, age=3600)
+
+                result, _ = self.archives(self.scenario(skip=skip), "--from-latest-backup")
+                expected, _ = self.archives(alone)
+                self.assertEqual(result.stdout, expected.stdout)
+                self.assertEqual(result.stderr, "")
+
+    def test_missing_segments(self):
+        """Every segment missing since the latest backup started is critical."""
+        for skip, count in (([700], 1), ([601], 1), (range(768, 1024), 256)):
+            with self.subTest(skip=skip):
+                scenario = self.scenario(skip=skip)
+                result, _ = self.archives(scenario, "--from-latest-backup")
+                missing = f"({scenario.wal(1, skip[0])} / {scenario.wal(1, skip[-1])})"
+
+                self.assertStatus(result, "CRITICAL")
+                self.assertEqual(result.message, f"wrong sequence, {count} missing file(s) {missing}")
+
+    def test_segment_where_the_latest_backup_started_is_missing(self):
+        scenario = self.scenario(skip=[600])
+        result, _ = self.archives(scenario, "--from-latest-backup")
+
+        self.assertStatus(result, "CRITICAL")
+        self.assertEqual(result.message, f"min WAL not found: {scenario.wal(1, 600)}")
+
+    def test_directories_after_the_latest_archive(self):
+        """A directory which came after `pgbackrest info` gave the latest segment is not listed either."""
+        scenario = self.scenario()
+        scenario.archive_range[1] = (scenario.wal(1, 200), scenario.wal(1, 1000))
+
+        result, listed = self.archives(scenario, "--from-latest-backup", "--debug")
+        self.assertStatus(result, "OK", "401 unique WAL archived", debug=True)
+        self.assertEqual(listed, self.directories(scenario, "0000000100000002", "0000000100000003"))
+
+        for name in ("0000000100000000", "0000000100000001", "0000000100000004"):
+            with self.subTest(name=name):
+                self.assertIn(f"DEBUG: repo1, directory not listed: {scenario.archive_path}/{name}\n", result.stderr)
+
+    def test_wal_segment_size(self):
+        """The directory of a segment does not depend on the segment size: with 1GB segments it holds four of them."""
+        scenario = Scenario(segment_size_mb=1024)
+        scenario.add_archives(timeline=1, first=10, last=30)
+        scenario.add_backup("full", start=10, stop=10, age=7200)
+        scenario.add_backup("full", start=22, stop=22, age=3600)
+
+        result, listed = self.archives(scenario, "--from-latest-backup", "--wal-segsize=1GB")
+        self.assertStatus(result, "OK", "9 unique WAL archived")
+        self.assertEqual(listed, self.directories(scenario, "0000000100000005", "0000000100000006", "0000000100000007"))
+
+    def test_no_backup_to_start_from(self):
+        """Without a backup with a WAL position for the current database, the check is the one without the option.
+
+        This is a new stanza, a stanza which was upgraded, or one with offline backups only: every archived segment
+        is checked, and listed as without the option.
+        """
+        new = Scenario()
+        new.add_archives(timeline=1, first=200, last=300)
+
+        upgraded = self.scenario(pg_version="18")
+        upgraded.upgrade("19")
+        upgraded.add_archives(timeline=1, first=1, last=300, skip=[150])
+
+        offline = Scenario()
+        offline.add_archives(timeline=1, first=200, last=300)
+        offline.add_backup("full", start=None, stop=None)
+
+        for name, scenario, status in (
+            ("new", new, "OK"),
+            ("upgraded", upgraded, "CRITICAL"),
+            ("offline", offline, "OK"),
+        ):
+            with self.subTest(scenario=name):
+                expected, expected_listed = self.archives(scenario)
+                result, listed = self.archives(scenario, "--from-latest-backup")
+
+                self.assertStatus(result, status)
+                self.assertEqual(result.stdout, expected.stdout)
+                self.assertEqual(listed, expected_listed)
+                self.assertEqual(listed, [f"repo1:{scenario.archive_path}/**"])
+
+    def test_latest_backup_is_offline(self):
+        """An offline backup has no WAL position: the check starts at the latest backup which has one."""
+        scenario = self.scenario()
+        scenario.add_backup("full", start=None, stop=None, age=1800)
+
+        result, listed = self.archives(scenario, "--from-latest-backup", "--output=json")
+        self.assertStatus(result, "OK")
+        self.assertEqual(result.json[0]["long_message"]["min_wal"], scenario.wal(1, 600))
+        self.assertEqual(result.json[0]["long_message"]["latest_bck"], scenario.backups[1]["label"])
+        self.assertEqual(
+            listed[1:], self.directories(scenario, "0000000100000002", "0000000100000003", "0000000100000004")[1:]
+        )
+
+    def test_orphans(self):
+        """--orphans compares what `pgbackrest info` reports: its warning is the same, and nothing more is listed."""
+        scenario = self.scenario()
+        message = "repo1: WAL archives older than the oldest backup"
+
+        result, _ = self.archives(scenario, "--orphans")
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(result.message, message)
+
+        result, listed = self.archives(scenario, "--from-latest-backup", "--orphans")
+        self.assertStatus(result, "WARNING")
+        self.assertEqual(result.message, message)
+        self.assertEqual(result.perfdata["num_unique_archives"], "501")
+        self.assertEqual(listed, self.directories(scenario, "0000000100000002", "0000000100000003", "0000000100000004"))
+
+    def test_max_archives_check_number(self):
+        """The limit is about the segments to check: the ones since the latest backup."""
+        scenario = self.scenario()
+
+        result, _ = self.archives(scenario, "--max-archives-check-number=600")
+        self.assertStatus(result, "UNKNOWN", "max-archives-check-number limit exceeded")
+
+        result, _ = self.archives(scenario, "--from-latest-backup", "--max-archives-check-number=600")
+        self.assertStatus(result, "OK", "501 unique WAL archived")
+
+    def promoted(self, switch, skip=(), backup_timeline=1):
+        """Timeline 2 started in segment `switch`, before or after the latest backup which starts in segment 600."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=1, first=200, last=switch)
+        scenario.add_archives(timeline=2, first=switch, last=900, skip=skip)
+        scenario.add_history(timeline=2, switches=[(1, switch)])
+        scenario.add_backup("full", start=210, stop=211, age=7200)
+        scenario.add_backup("diff", start=600, stop=601, age=3600, timeline=backup_timeline)
+        return scenario
+
+    def test_timeline_switch_after_the_latest_backup(self):
+        """The latest archive is on a later timeline than the latest backup: the history file tells the way.
+
+        The directories of both timelines are listed from the log of the backup on.
+        """
+        scenario = self.promoted(switch=700)
+        result, listed = self.archives(scenario, "--from-latest-backup")
+
+        # Segments 600 to 700 of timeline 1, where it ended, and 700 to 900 of timeline 2
+        self.assertStatus(result, "OK", "302 unique WAL archived")
+        self.assertEqual(listed, self.directories(scenario, "0000000100000002", "0000000200000002", "0000000200000003"))
+        self.assertEqual(self.history, [f"{scenario.archive_path}/00000002.history"])
+
+        missing = scenario.wal(2, 800)
+        result, _ = self.archives(self.promoted(switch=700, skip=[800]), "--from-latest-backup")
+        self.assertStatus(result, "CRITICAL", f"wrong sequence, 1 missing file(s) ({missing} / {missing})")
+
+    def test_timeline_switch_before_the_latest_backup(self):
+        """The previous timeline is not part of the check: its directories are not listed, its history is not read."""
+        scenario = self.promoted(switch=400, backup_timeline=2)
+
+        result, _ = self.archives(scenario)
+        self.assertStatus(result, "OK")
+        self.assertEqual(self.history, [f"{scenario.archive_path}/00000002.history"])
+
+        result, listed = self.archives(scenario, "--from-latest-backup")
+        self.assertStatus(result, "OK", "301 unique WAL archived")
+        self.assertEqual(listed, self.directories(scenario, "0000000200000002", "0000000200000003"))
+        self.assertEqual(self.history, [])
+
+    def test_timeline_which_forked_before_the_latest_backup(self):
+        """Archives on a timeline the latest backup cannot reach are an alert, as without the option."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=2, first=200, last=900)
+        scenario.add_archives(timeline=3, first=300, last=302)
+        scenario.add_history(timeline=3, switches=[(1, 5), (2, 300)])
+        scenario.add_backup("full", start=210, stop=211, timeline=2, age=7200)
+        scenario.add_backup("diff", start=600, stop=601, timeline=2, age=3600)
+
+        result, _ = self.archives(scenario)
+        expected = (
+            "latest backup is on timeline 2, but WAL archives exist on timeline 3 which forked before it"
+            f" (at {scenario.wal(2, 300)})"
+        )
+        self.assertStatus(result, "CRITICAL")
+        self.assertEqual(result.message, expected)
+
+        result, _ = self.archives(scenario, "--from-latest-backup")
+        self.assertStatus(result, "CRITICAL")
+        self.assertEqual(result.message, expected)
+
+    def test_timeline_unknown_to_the_history_file(self):
+        """The latest timeline does not come from the one of the latest backup: an alert, as without the option."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=2, first=200, last=900)
+        scenario.add_archives(timeline=3, first=100, last=102)
+        scenario.add_history(timeline=3, switches=[(1, 100)])
+        scenario.add_backup("full", start=210, stop=211, timeline=2, age=7200)
+        scenario.add_backup("diff", start=600, stop=601, timeline=2, age=3600)
+
+        result, _ = self.archives(scenario, "--from-latest-backup")
+        self.assertStatus(result, "CRITICAL")
+        self.assertEqual(result.message, "00000002 boundary WAL not determined")
+
+    def test_older_backup_on_an_abandoned_timeline(self):
+        """The alert about an older backup which the latest timeline left behind is for the whole check."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=2, first=200, last=700)
+        scenario.add_archives(timeline=3, first=500, last=800)
+        scenario.add_history(timeline=3, switches=[(1, 5), (2, 500)])
+        scenario.add_backup("full", start=600, stop=601, timeline=2, age=7200)
+        scenario.add_backup("full", start=510, stop=511, timeline=3, age=3600)
+
+        result, _ = self.archives(scenario)
+        self.assertStatus(result, "CRITICAL", "oldest backup is on timeline 2, but WAL archives exist on timeline 3")
+
+        result, listed = self.archives(scenario, "--from-latest-backup")
+        self.assertStatus(result, "OK", "291 unique WAL archived")
+        self.assertEqual(listed, self.directories(scenario, "0000000300000001", "0000000300000002", "0000000300000003"))
+
+    def repositories(self):
+        """Two repositories with the same archives but one segment each, and their own backups.
+
+        The latest backup is in the second repository. The segment missing there comes before it.
+        """
+        scenario = Scenario(repos=(1, 2))
+        scenario.add_archives(timeline=1, first=200, last=1100, repo=1, skip=[700])
+        scenario.add_archives(timeline=1, first=200, last=1100, repo=2, skip=[500])
+        scenario.add_backup("full", start=210, stop=211, age=14400, repo=1)
+        scenario.add_backup("diff", start=400, stop=401, age=10800, repo=1)
+        scenario.add_backup("full", start=300, stop=301, age=9000, repo=2)
+        scenario.add_backup("full", start=600, stop=601, age=3600, repo=2)
+        return scenario
+
+    def test_several_repositories(self):
+        """Without --repo the check starts at the latest backup of all the repositories, and lists each of them.
+
+        A segment has to be in one of them, as without the option.
+        """
+        scenario = self.repositories()
+        result, listed = self.archives(scenario, "--from-latest-backup", "--output=json")
+        names = ("0000000100000002", "0000000100000003", "0000000100000004")
+
+        self.assertStatus(result, "OK")
+        self.assertEqual(result.json[0]["long_message"]["min_wal"], scenario.wal(1, 600))
+        self.assertEqual(result.json[0]["long_message"]["num_unique_archives"], "501")
+        self.assertEqual(
+            listed, self.directories(scenario, *names, repo=1) + self.directories(scenario, *names, repo=2)
+        )
+
+    def test_one_repository(self):
+        """With --repo the check starts at the latest backup of that repository, the only one which is listed."""
+        scenario = self.repositories()
+
+        result, listed = self.archives(scenario, "--from-latest-backup", "--repo=1")
+        missing = scenario.wal(1, 700)
+        self.assertStatus(result, "CRITICAL", f"wrong sequence, 1 missing file(s) ({missing} / {missing})")
+        self.assertEqual(
+            listed,
+            self.directories(
+                scenario, "0000000100000001", "0000000100000002", "0000000100000003", "0000000100000004", repo=1
+            ),
+        )
+
+        result, _ = self.archives(scenario, "--repo=2")
+        self.assertStatus(result, "WARNING", "wrong sequence, 1 missing file(s)")
+
+        result, listed = self.archives(scenario, "--from-latest-backup", "--repo=2", "--output=json")
+        self.assertStatus(result, "OK")
+        self.assertEqual(result.json[0]["long_message"]["min_wal"], scenario.wal(1, 600))
+        self.assertEqual(
+            listed, self.directories(scenario, "0000000100000002", "0000000100000003", "0000000100000004", repo=2)
+        )
+
+    def test_repository_without_archive(self):
+        """A repository without any WAL segment of the current database is not listed."""
+        scenario = Scenario(repos=(1, 2))
+        scenario.add_archives(timeline=1, first=200, last=700, repo=2)
+        scenario.add_backup("full", start=210, stop=211, age=7200, repo=2)
+        scenario.add_backup("full", start=600, stop=601, age=3600, repo=1)
+
+        result, listed = self.archives(scenario, "--from-latest-backup")
+        self.assertStatus(result, "OK", "101 unique WAL archived")
+        self.assertEqual(listed, self.directories(scenario, "0000000100000002", repo=2))
+
+        result, listed = self.archives(scenario, "--from-latest-backup", "--repo=1")
+        self.assertStatus(result, "UNKNOWN", "no archived WAL found")
+        self.assertEqual(listed, [])
