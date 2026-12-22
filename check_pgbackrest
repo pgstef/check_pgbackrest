@@ -1239,7 +1239,7 @@ sub read_timeline_history {
 # check to the one of the last segment.
 # Parameters: the directory, the key of the repository, the first and the
 # last WAL segments to check.
-sub pgbackrest_ls_archives {
+sub list_archives_to_check {
     my ( $directory, $repo_key, $min_wal, $max_wal ) = @_;
     my $list      = pgbackrest_ls( $directory, $repo_key );
     my $first_dir = substr( $min_wal, 0, 16 );
@@ -1265,7 +1265,7 @@ sub pgbackrest_ls_archives {
 # read_timeline_history).
 # Parameters: the first and the last WAL segments to check, a reference to
 # the directory of the archives in each repository, and whether to only list
-# the directories of the segments to check (see pgbackrest_ls_archives)
+# the directories of the segments to check (see list_archives_to_check)
 # instead of everything.
 sub get_archived_wal_list {
     my ( $min_wal, $max_wal, $archives_dir, $only_needed ) = @_;
@@ -1289,7 +1289,7 @@ sub get_archived_wal_list {
         dprint("repo$repo_key, archives_dir: $directory\n");
         my $list
             = $only_needed
-            ? pgbackrest_ls_archives( $directory, $repo_key, $min_wal, $max_wal )
+            ? list_archives_to_check( $directory, $repo_key, $min_wal, $max_wal )
             : pgbackrest_ls( $directory, $repo_key, 1 );
 
         foreach my $key ( keys %{$list} ) {
