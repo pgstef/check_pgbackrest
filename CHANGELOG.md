@@ -8,7 +8,6 @@ v2.6 (under development):
   of the WAL archives which follow that backup are listed in the repository,
   which makes a frequent check of the latest archives cheap. Not allowed with
   `--ignore-archived-after`, `--ignore-archived-before` and `--extended-check`.
-  - ...
 
 2026-12-14 v2.5:
 
