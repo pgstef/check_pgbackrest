@@ -1,7 +1,7 @@
 Changelog
 =========
 
-2027-XX-XX v2.6:
+v2.6 (under development):
 
   - ...
   - ...

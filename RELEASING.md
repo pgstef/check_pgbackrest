@@ -18,8 +18,9 @@ at the end of the in-line documentation in this script.
 
 Use date format `LC_TIME=C date +"%a %b %d %Y"`.
 
-Update the `CHANGELOG.md` file too: the date of the release replaces the
-`XX` of its section.
+Update the `CHANGELOG.md` file too: the title of its section, eg.
+`v2.6 (under development):`, becomes the date of the release followed by the
+version, eg. `2027-03-01 v2.6:`.
 
 ## Documentation
 
@@ -67,8 +68,8 @@ git archive --prefix=check_pgbackrest-$TAG/ -o /tmp/check_pgbackrest-2.6.tar.gz 
 ## Next version
 
 Commit as "prepare X.Ydev": the next version followed by `dev` in `$VERSION`,
-a new section at the top of `CHANGELOG.md`, and the next version numbers in
-this file.
+a new section at the top of `CHANGELOG.md`, titled
+`vX.Y (under development):`, and the next version numbers in this file.
 
 ## Community
 
