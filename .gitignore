@@ -6,3 +6,7 @@ tests/.clusters/
 
 # Coverage database and report written by tests/run.py unit --coverage
 tests/.coverage/
+
+# Documentation site built with sphinx-build, and the pages generated for it
+docs/_build/
+docs/_generated/

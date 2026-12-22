@@ -21,6 +21,7 @@ tests need are installed in containers. Here is what the machine itself needs, b
 | check or apply the layout of the plugin (`perltidy`) | `perltidy` | `perltidy` (EPEL) |
 | run the end-to-end tests | `python3`, Docker | `python3`, Docker |
 | generate `README` and `README.pod` again | `perl`, `libpod-parser-perl` | `perl-podlators`, `perl-Pod-Parser` (CRB) |
+| preview the documentation site (`docs/preview.py`, see [docs/README.md](../docs/README.md)) | `python3`, Docker | `python3`, Docker |
 
 Everything at once on Debian and Ubuntu, Docker aside:
 

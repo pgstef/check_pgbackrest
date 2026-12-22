@@ -1,0 +1,5 @@
+/* The output of the plugin is often one long line: it is wrapped rather than cut at the edge of the page */
+.highlight pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
