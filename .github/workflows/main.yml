@@ -65,7 +65,63 @@ jobs:
             tests/.coverage/*.html
             tests/.coverage/*.css
             tests/.coverage/*.js
+            tests/.coverage/summary.txt
           if-no-files-found: ignore
+
+  # Documentation site: built on every run to catch a broken page, published by the next job
+  docs:
+    runs-on: ubuntu-24.04
+    needs: unit
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Sphinx
+        run: >
+          sudo apt-get update &&
+          sudo apt-get install -y python3-sphinx python3-myst-parser furo libpod-markdown-perl libjson-perl
+
+      # The coverage table and the line by line report of the unit job are pages of the site
+      - name: Fetch the coverage report
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage-report
+          path: tests/.coverage
+
+      # Fails on a warning, such as a link to a page which does not exist
+      - name: Build the site
+        run: sphinx-build -W --keep-going -b html docs docs/_build
+
+      - name: Keep the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/_build
+
+  # The published site follows the main branch
+  # Requires "GitHub Actions" as the source of GitHub Pages in the settings of the repository
+  publish-docs:
+    runs-on: ubuntu-24.04
+    needs: docs
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    # What a deployment to GitHub Pages needs, for this job only
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    # A deployment is not interrupted by the one of the next push
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+
+    steps:
+      - name: Publish the site
+        id: deployment
+        uses: actions/deploy-pages@v5
 
   # End-to-end tests: each row deploys a primary, a standby and optionally a repository host in docker
   e2e:

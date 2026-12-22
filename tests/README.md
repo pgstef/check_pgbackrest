@@ -321,6 +321,9 @@ tests/
 set of clusters on every push to `main`, on pull requests and once a week. [TESTS.md](TESTS.md) lists the clusters.
 Started manually, the workflow takes a pgBackRest git URL to test a fork or a branch on every cluster.
 
+The workflow also builds the [documentation site](../docs/README.md) with the coverage report of the unit tests, and
+publishes it on every push to `main`.
+
 ## Cleaning up
 
 `tests/run.py down --name NAME` removes the containers, network and volume of a cluster. The images are kept as a
