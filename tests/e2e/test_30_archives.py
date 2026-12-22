@@ -86,6 +86,58 @@ class ArchivesTest(ClusterTestCase):
         else:
             self.assertStatus(result, "OK")
 
+    def test_from_latest_backup(self):
+        """With --from-latest-backup, the check starts at the latest backup and lists the directories from there on."""
+        if self.plugin_version() < (2, 6):
+            self.skipTest("--from-latest-backup came with check_pgbackrest 2.6")
+
+        cluster = self.cluster
+        # A backup taken offline has no WAL position
+        latest = [backup for backup in self.backups(repo=1, current=True) if backup["archive"]["start"]][-1]
+
+        result = self.check("--service=archives", "--from-latest-backup", "--output=json", "--debug", *self.repo1)
+        self.assertStatus(result, "OK", debug=True)
+        details = result.json[0]["long_message"]
+        self.assertEqual(details["min_wal"], latest["archive"]["start"])
+        self.assertEqual(details["oldest_archive"], latest["archive"]["start"])
+        self.assertEqual(details["latest_bck"], latest["label"])
+
+        # One listing of the directory of the archives, then one for each directory of WAL segments
+        directory = f"archive/{cluster.config.stanza}/{self.archive_info()['id']}"
+        commands = [line for line in result.stderr.splitlines() if "pgBackRest ls command was" in line]
+        listed = [re.search(rf" ({directory}\S*) ", command).group(1) for command in commands]
+        self.assertEqual(listed[0], directory, result)
+        self.assertGreaterEqual(len(listed), 2, result)
+        self.assertEqual([command for command in commands if "--recurse" in command], [], result)
+
+        for path in listed[1:]:
+            with self.subTest(path=path):
+                self.assertRegex(path, rf"^{directory}/[0-9A-F]{{16}}$")
+                self.assertGreaterEqual(path[-16:], details["min_wal"][:16])
+                self.assertLessEqual(path[-16:], details["max_wal"][:16])
+
+        # The segments found are the ones a listing of everything holds for that range
+        command = f"pgbackrest repo-ls --repo=1 --recurse --output=json {directory}"
+        listing = json.loads(cluster.sh(cluster.backup_host, command).stdout)
+        segments = [
+            path
+            for path in listing
+            if re.match(r"^[0-9A-F]{16}/[0-9A-F]{24}-", path)
+            and details["min_wal"] <= path[17:41] <= details["max_wal"]
+        ]
+        self.assertEqual(details["num_unique_archives"], str(len(segments)), result)
+
+    def test_from_latest_backup_usage(self):
+        """--from-latest-backup is refused with the other options which set what is checked."""
+        if self.plugin_version() < (2, 6):
+            self.skipTest("--from-latest-backup came with check_pgbackrest 2.6")
+
+        for option in ("--extended-check", "--ignore-archived-after=1m", "--ignore-archived-before=1d"):
+            with self.subTest(option=option):
+                result = self.check("--service=archives", "--from-latest-backup", option, *self.repo1)
+                self.assertEqual(result.rc, 127, result)
+                self.assertIn('is not allowed with "from-latest-backup"', result.stderr)
+
     def test_ignore_archived_before(self):
         # Everything was archived more than a second ago
         time.sleep(2)

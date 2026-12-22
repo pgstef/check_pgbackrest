@@ -435,6 +435,20 @@ class ArchivesMessagesTest(MessageTestCase):
             " | latest_archive_age=120s num_unique_archives=10 archives_size=10240B",
         )
 
+    def test_from_latest_backup(self):
+        """With --from-latest-backup, the segment missing before the latest backup is not looked for."""
+        scenario = Scenario()
+        scenario.add_archives(timeline=1, first=10, last=20, age=120, skip=[12])
+        scenario.add_backup("full", start=10, stop=10, age=7200)
+        scenario.add_backup("full", start=14, stop=14, age=3600)
+
+        self.assertOutput(
+            self.archives(scenario, "--from-latest-backup"),
+            "OK",
+            "WAL_ARCHIVES OK - 7 unique WAL archived, latest archived since 2m"
+            " | latest_archive_age=120s num_unique_archives=7 archives_size=7168B",
+        )
+
     def test_missing_segments_before_and_after_the_latest_backup(self):
         """CRITICAL for the segment missing after the latest backup, and the one missing before it is counted too."""
         scenario = Scenario()
@@ -696,6 +710,17 @@ class FatalMessagesTest(MessageTestCase):
 
         result = self.check(common(), "--service=pgbackrest_version", "--target-version=2.60.1", "--orphans")
         self.assertFatal(result, 127, 'FATAL: "orphans" is only allowed with "retention" and "archives" services.\n')
+
+        result = self.check(common(), "--service=retention", "--from-latest-backup")
+        self.assertFatal(result, 127, 'FATAL: "from-latest-backup" is only allowed with "archives" service.\n')
+
+    def test_options_which_do_not_go_together(self):
+        """--from-latest-backup sets what is checked: the other options which do so are refused with it."""
+        for option in ("--extended-check", "--ignore-archived-after=1m", "--ignore-archived-before=1d"):
+            with self.subTest(option=option):
+                name = option[2:].split("=")[0]
+                result = self.check(common(), "--service=archives", "--from-latest-backup", option)
+                self.assertFatal(result, 127, f'FATAL: "{name}" is not allowed with "from-latest-backup".\n')
 
     def test_target_version_is_required(self):
         for service in ("pgbackrest_version", "check_pgb_version"):
