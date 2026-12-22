@@ -1,6 +1,6 @@
 =head1 NAME
 
-check_pgbackrest - pgBackRest backup check plugin for Nagios
+check_pgbackrest - monitoring plugin for pgBackRest backups and archives
 
 =head1 SYNOPSIS
 
@@ -10,7 +10,9 @@ check_pgbackrest - pgBackRest backup check plugin for Nagios
 
 =head1 DESCRIPTION
 
-check_pgbackrest is designed to monitor pgBackRest (2.55.0 and above) backups from Nagios.
+check_pgbackrest is a monitoring plugin for pgBackRest (2.55.0 and above)
+backups and archives. It follows the conventions of the Nagios plugins, so
+that it can be used with Nagios and the systems able to run its plugins.
 
 The plugin gets its information from pgBackRest commands (C<info>, C<repo-ls>,
 C<repo-get> and C<version>), which have to be run by the user running

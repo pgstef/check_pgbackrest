@@ -100,9 +100,11 @@ The two "packaged check_pgbackrest" jobs of the GitHub workflow test them.
 ```
 _Town, Country, Month xx, 2027_
 
-`check_pgbackrest` is designed to monitor [pgBackRest](https://pgbackrest.org) 
-backups from Nagios, relying on the status information given by the 
-[info](https://pgbackrest.org/command.html#command-info) command.
+`check_pgbackrest` is a monitoring plugin for
+[pgBackRest](https://pgbackrest.org) backups and archives. It follows the
+conventions of the Nagios plugins, so that it can be used with Nagios and the
+systems able to run its plugins. Its results can also be given as JSON or in a
+human-readable form.
 
 It allows to monitor the backups retention and the consistency of the archived 
 WAL segments.
